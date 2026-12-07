@@ -1,88 +1,125 @@
-![Header](https://capsule-render.vercel.app/api?type=waving&height=230&section=header&text=VaultX&fontSize=70&fontColor=ffffff&animation=twinkling&desc=Your%20Keys,%20Your%20Crypto%20%E2%80%A2%20Multi-Chain%20Web3%20Wallet&descAlignY=72&color=gradient&customColorList=10)
+# VaultX
 
 <div align="center">
 
-<img src="https://readme-typing-svg.demolab.com/?font=Fira+Code&weight=600&size=24&pause=1000&color=8B5CF6&center=true&vCenter=true&width=700&lines=Your+Keys+Your+Crypto;Multi-Chain:+Polygon+%E2%80%A2+Ethereum+%E2%80%A2+Base;Encrypted+Keystore+%2B+Mnemonic" alt="Typing SVG"/>
-
-**Testnet Web3 wallet learning project — create, import, and explore wallet flows across Polygon Amoy, Ethereum Sepolia, and Base Sepolia.**
-
-> **Learning project · Testnet networks only · Never use real funds or production seed phrases.**
+![VaultX header](https://capsule-render.vercel.app/api?type=waving&height=230&section=header&text=VaultX&fontSize=70&fontColor=ffffff&animation=twinkling&desc=Your%20Keys,%20Your%20Crypto%20%E2%80%A2%20Multi-Chain%20Web3%20Wallet&descAlignY=72&color=gradient&customColorList=10)
 
 [![LIVE DEMO](https://img.shields.io/badge/🚀_LIVE_DEMO-vaultx--mu.vercel.app-8B5CF6?style=for-the-badge&logo=vercel&logoColor=white)](https://vaultx-mu.vercel.app)
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js)](https://nextjs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![ethers.js](https://img.shields.io/badge/ethers.js-v6-8B5CF6?style=for-the-badge)](https://docs.ethers.org)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind-3-06B6D4?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
-[![Infura](https://img.shields.io/badge/Infura-RPC_Node-FF6C37?style=for-the-badge)](https://infura.io)
+[![Web3](https://img.shields.io/badge/Web3-ethers.js%20v6-8B5CF6?style=for-the-badge)](https://docs.ethers.org)
 [![Vercel](https://img.shields.io/badge/Vercel-Deployed-black?style=for-the-badge&logo=vercel)](https://vercel.com)
+[![Tailwind](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
+
+**A testnet-only Web3 wallet learning project for creating, importing, exploring, and sending assets across three EVM test networks.**
 
 </div>
 
----
+> ## ⚠️ TESTNET ONLY
+> **Never use real funds · Never share Secret Phrase / Private Key · This is a learning project**
+
+VaultX is a portfolio project focused on safe wallet UX, encrypted browser storage, server-side RPC routing, multi-chain switching, live market data, and verifiable testnet transactions. It is not a production wallet or a replacement for audited wallet software.
+
+## 🚀 Live Demo
+
+Try the deployed application at **[vaultx-mu.vercel.app](https://vaultx-mu.vercel.app)**. The landing page also includes a **Try Demo View** read-only preview with sample `1.0 POL`; it does not create a wallet, store secrets, or send transactions.
 
 ## ✨ Features
 
-<div align="center">
+- 🆕 **Create wallet** with an ethers.js HD wallet and 12-word mnemonic flow.
+- 📥 **Import wallet** from a mnemonic phrase or private key.
+- 🔐 **Encrypted local vault** using a password-protected browser keystore.
+- ⛓️ **Multi-chain switching** across Polygon Amoy, Ethereum Sepolia, and Base Sepolia.
+- 💰 **Live balances and prices** with Binance REST/WebSocket market data.
+- 💸 **Testnet transactions** with recipient validation, balance/error states, and explorer links.
+- 📜 **Recent activity** through Routescan, Blockscout, and the server-side activity fallback.
+- 🧪 **Faucet guidance** when a selected testnet balance is empty.
+- 👀 **Read-only Demo View** for recruiters and visitors who want to understand the dashboard without creating a wallet.
+- 📘 **OpenAPI contract** and generated TypeScript client for the RPC/activity API surface.
 
-[![🎲 Create Wallet](https://img.shields.io/badge/🎲_Create_Wallet-12_Word_Mnemonic-8B5CF6?style=for-the-badge)](#)
-[![📥 Import Wallet](https://img.shields.io/badge/📥_Import-Phrase_+_Private_Key-blue?style=for-the-badge)](#)
-[![🔐 Encrypted](https://img.shields.io/badge/🔐_Keystore-Password_Encrypted-green?style=for-the-badge)](#)
+## 🖼️ Screenshots
 
-[![⛓️ Multi-Chain](https://img.shields.io/badge/⛓️_Multi_Chain-Amoy_+_Sepolia_+_Base-orange?style=for-the-badge)](#)
-[![💸 Send TX](https://img.shields.io/badge/💸_Send-Signed_Transactions-red?style=for-the-badge)](#)
-[![📜 Activity](https://img.shields.io/badge/📜_Activity-Sent_+_Received_History-teal?style=for-the-badge)](#)
+| Landing | Dashboard AMOY 1 POL |
+|---|---|
+| ![VaultX Landing](frontend/public/screenshots/1-landing.png) | ![VaultX Dashboard AMOY 1 POL](frontend/public/screenshots/2-dashboard-amoy.png) |
+| *Landing* | *Dashboard AMOY 1 POL* |
 
-[![💰 Live Balances](https://img.shields.io/badge/💰_Live-Balances_+_Prices-yellow?style=for-the-badge)](#)
-[![👥 Multi-Account](https://img.shields.io/badge/👥_Accounts-Logout_+_Switch-purple?style=for-the-badge)](#)
-[![💎 UI](https://img.shields.io/badge/💎_UI-Glassmorphism_Carbon_Dark-slate?style=for-the-badge)](#)
+| Dashboard SEPOLIA Faucet | Send 0.1 POL |
+|---|---|
+| ![VaultX Dashboard SEPOLIA Faucet](frontend/public/screenshots/3-dashboard-sepolia.png) | ![VaultX Send 0.1 POL](frontend/public/screenshots/4-send-pol.png) |
+| *Dashboard SEPOLIA Faucet* | *Send 0.1 POL* |
 
-</div>
-
----
+| Polygonscan Success Proof |
+|---|
+| ![VaultX Polygonscan Success Proof](frontend/public/screenshots/5-polygonscan-proof.png) |
+| *Polygonscan Success Proof* |
 
 ## 🏗️ Architecture
 
-```text
-Browser ──JSON-RPC──► /api/rpc (proxy) ──► Infura RPC (Amoy/Sepolia/Base)
-   │
-   ├──REST──► Etherscan V2 API (activity history)
-   │
-   └──WebSocket──► Binance (live prices)
+```mermaid
+flowchart LR
+    U[User] --> N[Next.js App Router]
+    N --> W[Wallet<br/>Encrypted Keystore]
+    W --> R[RPC Proxy<br/>/api/rpc]
+    R --> A[Polygon Amoy]
+    R --> S[Ethereum Sepolia]
+    R --> B[Base Sepolia]
+    A --> P[Polygonscan Proof]
+    W -. activity .-> H[Activity APIs]
+    N -. live prices .-> X[Binance WebSocket]
 ```
 
----
+The client calls the server route with a selected network ID. The RPC route resolves the configured Infura endpoint server-side, so the provider project ID is not shipped as a browser-side credential. Transaction signing still happens through the local ethers wallet, while the resulting hash can be checked on the relevant explorer.
 
 ## 🛠️ Tech Stack
 
-<div align="center">
+| Layer | Technology | Role |
+|---|---|---|
+| Framework | Next.js 16 App Router | Pages, client UI, and API routes |
+| Language | TypeScript | Typed UI, API contracts, and wallet flows |
+| Web3 | ethers.js v6 | HD wallet creation, import, signing, balances, and formatting |
+| Styling | Tailwind CSS 4 | Responsive carbon/glassmorphism interface |
+| RPC | Infura through `/api/rpc` | Server-side JSON-RPC proxy for the three testnets |
+| Activity | Routescan, Blockscout, server fallback | Recent transaction history |
+| Prices | Binance REST + WebSocket | Live POL/ETH market price display |
+| Contract | OpenAPI 3.0 + generated client | Documented RPC and activity calls |
+| Deployment | Vercel | Public demo hosting |
 
-[![Next.js 16](https://img.shields.io/badge/Next.js_16-App_Router_+_API_Routes-black?style=for-the-badge&logo=next.js)](#)
-[![ethers.js v6](https://img.shields.io/badge/ethers.js-HD_Wallet_+_Signing-8B5CF6?style=for-the-badge)](#)
-[![TypeScript](https://img.shields.io/badge/TypeScript-Type_Safety-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](#)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-Glassmorphism-06B6D4?style=for-the-badge&logo=tailwind-css&logoColor=white)](#)
-[![Infura](https://img.shields.io/badge/Infura-3_Network_RPC-FF6C37?style=for-the-badge)](#)
-[![Etherscan V2](https://img.shields.io/badge/Etherscan_V2-Activity_API-slate?style=for-the-badge)](#)
-[![Binance WebSocket](https://img.shields.io/badge/Binance-Live_Prices-F0B90B?style=for-the-badge&logo=binance&logoColor=black)](#)
-
-</div>
-
----
-
-## 📦 Installation
+## ▶️ How to Run
 
 ```bash
 git clone https://github.com/AbbasFullstack/vaultx.git
 cd vaultx/frontend
 npm install
 cp .env.example .env.local
-# Add INFURA_PROJECT_ID and ETHERSCAN_API_KEY to .env.local
+# Add provider values to .env.local
 npm run dev
 ```
 
-> 🔑 Provider keys ko sirf `.env.local` aur Vercel Environment Variables mein rakhein. API keys, private keys, seed phrases aur `.env.local` ko GitHub par kabhi commit na karein.
+Open [http://localhost:3000](http://localhost:3000). For a production check:
 
----
+```bash
+npm run build
+```
+
+Keep provider credentials in `.env.local` or Vercel Environment Variables. Never commit `.env.local`, API keys, private keys, or seed phrases.
+
+## 🚰 Testnet Faucet Links
+
+- [Polygon Amoy Faucet](https://faucet.polygon.technology)
+- [Ethereum Sepolia Faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia)
+- [Base Sepolia Faucet](https://www.coinbase.com/faucets/base-sepolia-faucet)
+
+Only use test tokens with wallets created specifically for experimentation. Never paste a production wallet phrase into a demo or learning project.
+
+## 🧠 What I Learned
+
+- **Encrypted Keystore in the browser:** wallet material can be stored locally as a password-encrypted ethers keystore rather than as an unencrypted browser value.
+- **Server-side RPC proxy to hide keys:** the browser calls `/api/rpc`, while Infura provider configuration stays on the server side.
+- **Multi-chain switching:** one dashboard can route balance, activity, and transaction requests across Amoy, Sepolia, and Base Sepolia without changing the wallet UX.
+- **WebSocket live prices:** Binance mini-ticker updates keep the market-price display responsive while the REST request provides an initial value.
+- **Transaction proof through Polygonscan:** `0.1 POL` was sent from one test wallet to another and the resulting transaction was verified on-chain through Polygonscan.
 
 ## 📘 OpenAPI Contract
 
@@ -97,42 +134,36 @@ VaultX dashboard ke RPC aur server-side activity fallback calls generated client
 
 > Provider credentials specification mein intentionally included nahi hain. Document sirf request/response contract aur safe example values describe karta hai.
 
----
-
 ## 📁 Project Structure
 
 ```text
 vaultx/
 ├── docs/
 │   └── openapi/
-│       └── vaultx-openapi.yaml     # API contract for OpenAPI Forge
+│       └── vaultx-openapi.yaml      # API contract for OpenAPI Forge
 └── frontend/
     ├── app/
     │   ├── api/
-    │   │   ├── rpc/route.ts        # RPC proxy (3 testnet networks)
-    │   │   └── activity/route.ts   # Activity-history fallback
-    │   ├── create/page.tsx         # Wallet creation + mnemonic
-    │   ├── import/page.tsx         # Import phrase/key
-    │   ├── dashboard/page.tsx      # Testnet balances + send + activity
-    │   └── page.tsx                # Landing + unlock / account switch
+    │   │   ├── rpc/route.ts         # RPC proxy (3 testnet networks)
+    │   │   └── activity/route.ts    # Activity-history fallback
+    │   ├── create/page.tsx          # Wallet creation + mnemonic
+    │   ├── import/page.tsx          # Import phrase/key
+    │   ├── dashboard/page.tsx       # Testnet balances + send + activity
+    │   └── page.tsx                 # Landing + unlock + Demo View
     ├── lib/
     │   ├── generated/
     │   │   └── vaultx-api-client.ts # Generated OpenAPI client
-    │   └── wallet.ts               # Local keystore helpers
-    └── .env.example                # Required provider variable names only
+    │   └── wallet.ts                # Local keystore helpers
+    └── public/screenshots/           # Real project screenshots
 ```
 
----
+## ⚠️ Security Warning
 
-## ⚠️ Security Note
-
-Yeh ek **learning project** hai. Keys browser mein password-encrypted save hoti hain (industry standard keystore format). Phir bhi: **asli funds kabhi test wallets mein na rakhein!**
+VaultX is a **learning project** and is intentionally limited to testnet networks. Keys are handled through a password-encrypted local keystore, but browser storage and experimental code should never be treated as a production custody solution. **Never use real funds, never reuse a production seed phrase, and never share a Secret Phrase or Private Key.**
 
 If provider credentials were ever committed or shared, revoke/rotate them in the relevant provider dashboards, replace them in Vercel Environment Variables, and redeploy before treating the project as publicly safe.
 
----
-
-## 👨💻 About the Developer
+## 👨‍💻 About the Developer
 
 <div align="center">
 
@@ -153,8 +184,6 @@ If provider credentials were ever committed or shared, revoke/rotate them in the
 ![Contribution Graph](https://ghchart.rshah.org/8B5CF6/AbbasFullstack)
 
 </div>
-
----
 
 ## 📄 License
 

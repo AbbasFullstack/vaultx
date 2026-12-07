@@ -62,6 +62,10 @@ export default function ImportWallet() {
       </header>
 
       <div className="relative max-w-2xl mx-auto px-4 py-10">
+        <div className="mb-6 flex items-start gap-3 rounded-2xl border border-red-400/30 bg-gradient-to-r from-red-500/15 to-amber-400/10 p-4 text-sm leading-6 text-amber-50 shadow-lg shadow-red-950/20">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
+          <p><strong className="text-amber-200">Testnet Only</strong> - Never share your Secret Phrase - Anyone with it can steal your funds</p>
+        </div>
         <div className="text-center mb-8">
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-3">Import Wallet</h1>
           <p className="text-white/50 text-sm">Apna purana wallet restore karein - 12 words ya private key se</p>

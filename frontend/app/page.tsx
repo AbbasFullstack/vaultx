@@ -30,6 +30,7 @@ const proofPoints = [
 export default function Home() {
   const router = useRouter();
   const [exists, setExists] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [unlocking, setUnlocking] = useState(false);
@@ -137,6 +138,10 @@ export default function Home() {
                 <Link href="/import" className="group flex min-h-16 w-full min-w-0 items-center justify-between rounded-2xl border border-white/12 bg-white/[0.045] p-4 font-bold text-white/80 shadow-lg shadow-black/10 transition duration-200 hover:-translate-y-1 hover:border-violet-300/35 hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-100 active:translate-y-0"><span className="flex min-w-0 items-center gap-2"><Download className="h-5 w-5 shrink-0" aria-hidden="true" />Import wallet</span><ArrowRight className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" /></Link>
               </div>
             )}
+            <button onClick={() => setDemoOpen(true)} className="vault-reveal vault-reveal-delay-4 mt-3 inline-flex items-center gap-2 rounded-xl border border-sky-300/20 bg-sky-300/[0.06] px-4 py-3 text-sm font-semibold text-sky-100 transition hover:-translate-y-0.5 hover:border-sky-200/40 hover:bg-sky-300/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-200">
+              <Sparkles className="h-4 w-4" aria-hidden="true" /> Try Demo View
+            </button>
+            <p className="mt-2 text-[11px] text-white/35">Read-only preview · no wallet is created · no transactions are possible</p>
           </div>
 
           <div className="relative mx-auto w-full min-w-0 max-w-xl lg:max-w-none" aria-label="VaultX testnet wallet visual">
@@ -153,6 +158,26 @@ export default function Home() {
             <div className="pointer-events-none absolute -right-3 top-8 hidden rounded-2xl border border-white/10 bg-[#0a0b16]/80 px-4 py-3 shadow-xl backdrop-blur-xl md:block"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/38">Network state</p><p className="mt-1 flex items-center gap-2 text-xs font-medium text-white/80"><span className="h-2 w-2 rounded-full bg-emerald-400" />Testnet ready</p></div>
           </div>
         </section>
+
+        {demoOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="demo-title">
+            <div className="w-full max-w-lg rounded-3xl border border-sky-200/20 bg-[#0b0c18] p-5 shadow-2xl shadow-sky-950/40 sm:p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-sky-300/80">Read-only preview</p><h2 id="demo-title" className="mt-1 text-xl font-semibold">Demo Dashboard</h2></div>
+                <button onClick={() => setDemoOpen(false)} className="rounded-lg px-2 py-1 text-xl text-white/45 hover:bg-white/10 hover:text-white" aria-label="Close demo">×</button>
+              </div>
+              <div className="mt-5 rounded-2xl border border-violet-300/20 bg-gradient-to-br from-violet-500/15 to-blue-500/10 p-5">
+                <p className="text-xs font-bold uppercase tracking-widest text-white/40">Polygon Amoy · Sample account</p>
+                <div className="mt-3 flex items-end gap-2"><span className="font-mono text-4xl font-bold">1.0000</span><span className="mb-1 font-semibold text-white/50">POL</span></div>
+                <p className="mt-1 text-xs text-white/40">≈ read-only sample balance</p>
+                <div className="mt-4 rounded-xl border border-white/10 bg-black/25 p-3 font-mono text-[11px] text-white/45">0xDemo…ReadOnly</div>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3 text-xs"><div className="rounded-xl border border-white/10 bg-white/[0.03] p-3"><span className="text-white/40">Network</span><p className="mt-1 font-semibold text-emerald-300">Connected preview</p></div><div className="rounded-xl border border-white/10 bg-white/[0.03] p-3"><span className="text-white/40">Transactions</span><p className="mt-1 font-semibold text-white/80">Disabled</p></div></div>
+              <p className="mt-4 text-center text-xs leading-5 text-amber-100/65">This is sample data only. Demo View never creates a wallet, stores keys, or sends transactions.</p>
+              <button onClick={() => setDemoOpen(false)} className="mt-5 w-full rounded-xl bg-gradient-to-r from-violet-500 to-blue-600 px-4 py-3 text-sm font-bold transition hover:opacity-90">Close Demo</button>
+            </div>
+          </div>
+        )}
 
         <footer className="flex flex-col gap-2 border-t border-white/[0.07] py-5 text-xs text-white/38 sm:flex-row sm:items-center sm:justify-between"><p>VaultX is a portfolio learning project. It is not a production wallet.</p><div className="flex items-center gap-2"><Orbit className="h-3.5 w-3.5 text-violet-300/70" aria-hidden="true" />Polygon Amoy · Ethereum Sepolia · Base Sepolia</div></footer>
       </div>

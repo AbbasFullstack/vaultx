@@ -76,6 +76,10 @@ export default function CreateWallet() {
       </header>
 
       <div className="relative max-w-2xl mx-auto px-4 py-10">
+        <div className="mb-6 flex items-start gap-3 rounded-2xl border border-red-400/30 bg-gradient-to-r from-red-500/15 to-amber-400/10 p-4 text-sm leading-6 text-amber-50 shadow-lg shadow-red-950/20">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
+          <p><strong className="text-amber-200">Testnet Only</strong> - Never share your Secret Phrase - Anyone with it can steal your funds</p>
+        </div>
         {step === 'intro' && (
           <div className="text-center">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-white/10 bg-white/5 text-[11px] text-white/60 mb-6 backdrop-blur-xl">

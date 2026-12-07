@@ -141,6 +141,7 @@ export default function Dashboard() {
         setBalance(formatEther(BigInt(String(hex))));
       } catch {
         setBalance('0');
+        setError('Network error - Try again');
       }
       loadActivity(network.id, walletInstance.address);
     };
@@ -193,7 +194,7 @@ export default function Dashboard() {
     setError('');
     setTxHash('');
     if (!isAddress(to)) {
-      setError('Sahi recipient address daalein (0x se shuru)');
+      setError('Invalid address');
       return;
     }
     if (!amount || parseFloat(amount) <= 0) {
@@ -216,7 +217,10 @@ export default function Dashboard() {
     } catch (caught: unknown) {
       const details = caught && typeof caught === 'object' ? caught as { shortMessage?: unknown; message?: unknown } : {};
       const message = typeof details.shortMessage === 'string' ? details.shortMessage : typeof details.message === 'string' ? details.message : 'Transaction fail ho gayi';
-      setError(message);
+      const normalized = message.toLowerCase();
+      if (normalized.includes('insufficient') || normalized.includes('balance') || normalized.includes('funds')) setError('Not enough POL');
+      else if (normalized.includes('network') || normalized.includes('rpc') || normalized.includes('failed to fetch')) setError('Network error - Try again');
+      else setError(message);
     }
     setSending(false);
   };
