@@ -40,20 +40,20 @@ Try the deployed application at **[vaultx-mu.vercel.app](https://vaultx-mu.verce
 
 ## 🖼️ Screenshots
 
-| Landing | Dashboard AMOY 1 POL |
+| Landing | AMOY Dashboard 1 POL |
 |---|---|
-| ![VaultX Landing](frontend/public/screenshots/1-landing.png) | ![VaultX Dashboard AMOY 1 POL](frontend/public/screenshots/2-dashboard-amoy.png) |
-| *Landing* | *Dashboard AMOY 1 POL* |
+| ![VaultX Landing](frontend/public/screenshots/1-landing.png) | ![VaultX AMOY Dashboard 1 POL](frontend/public/screenshots/2-dashboard-amoy.png) |
+| *Landing* | *AMOY Dashboard 1 POL* |
 
-| Dashboard SEPOLIA Faucet | Send 0.1 POL |
+| SEPOLIA Dashboard | Send 0.1 POL form |
 |---|---|
-| ![VaultX Dashboard SEPOLIA Faucet](frontend/public/screenshots/3-dashboard-sepolia.png) | ![VaultX Send 0.1 POL](frontend/public/screenshots/4-send-pol.png) |
-| *Dashboard SEPOLIA Faucet* | *Send 0.1 POL* |
+| ![VaultX SEPOLIA Dashboard](frontend/public/screenshots/3-dashboard-sepolia.png) | ![VaultX Send 0.1 POL form](frontend/public/screenshots/4-send-pol.png) |
+| *SEPOLIA Dashboard* | *Send 0.1 POL form* |
 
-| Polygonscan Success Proof |
+| Polygonscan Success page |
 |---|
-| ![VaultX Polygonscan Success Proof](frontend/public/screenshots/5-polygonscan-proof.png) |
-| *Polygonscan Success Proof* |
+| ![VaultX Polygonscan Success page](frontend/public/screenshots/5-polygonscan-proof.png) |
+| *Polygonscan Success page* |
 
 ## 🏗️ Architecture
 
