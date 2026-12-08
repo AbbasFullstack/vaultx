@@ -96,7 +96,18 @@ function userPrompt(input: AgentRequest) {
   });
 }
 
-async function callOpenAiCompatible(baseUrl: string, apiKey: string, model: string, input: AgentRequest, extraHeaders: Record<string, string> = {}) {
+async function providerError(response: Response, provider: string) {
+  let details = '';
+  try {
+    const body = await response.text();
+    details = body ? `: ${body.slice(0, 800)}` : '';
+  } catch {
+    details = '';
+  }
+  return new Error(`${provider} returned ${response.status}${details}`);
+}
+
+async function callOpenAiCompatible(provider: string, baseUrl: string, apiKey: string, model: string, input: AgentRequest, extraHeaders: Record<string, string> = {}) {
   const response = await fetchWithTimeout(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, ...extraHeaders },
@@ -111,10 +122,10 @@ async function callOpenAiCompatible(baseUrl: string, apiKey: string, model: stri
       ],
     }),
   });
-  if (!response.ok) throw new Error(`Provider returned ${response.status}`);
+  if (!response.ok) throw await providerError(response, provider);
   const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
   const text = data.choices?.[0]?.message?.content;
-  if (!text) throw new Error('Provider returned no content');
+  if (!text) throw new Error(`${provider} returned no content`);
   return normalizeResponse(JSON.parse(cleanJsonText(text)));
 }
 
@@ -122,7 +133,7 @@ async function callCloudflare(input: AgentRequest) {
   const apiKey = process.env.CLOUDFLARE_API_KEY;
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   if (!apiKey || !accountId) throw new Error('Cloudflare credentials are not configured');
-  const model = process.env.CLOUDFLARE_MODEL || '@cf/meta/llama-3.1-8b-instruct';
+  const model = '@cf/openai/gpt-oss-120b';
   const response = await fetchWithTimeout(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
@@ -135,7 +146,7 @@ async function callCloudflare(input: AgentRequest) {
       max_tokens: 500,
     }),
   });
-  if (!response.ok) throw new Error(`Cloudflare returned ${response.status}`);
+  if (!response.ok) throw await providerError(response, 'Cloudflare');
   const data = await response.json() as { result?: { response?: string } };
   const text = data.result?.response;
   if (!text) throw new Error('Cloudflare returned no content');
@@ -159,20 +170,26 @@ export async function POST(request: Request) {
 
     const input: AgentRequest = { message, address, balance, recentTransactions };
     const providers: Array<() => Promise<AgentResponse>> = [];
-    if (process.env.GROQ_API_KEY) providers.push(() => callOpenAiCompatible('https://api.groq.com/openai/v1', process.env.GROQ_API_KEY as string, process.env.GROQ_MODEL || 'llama-3.1-8b-instant', input));
-    if (process.env.OPENROUTER_API_KEY) providers.push(() => callOpenAiCompatible('https://openrouter.ai/api/v1', process.env.OPENROUTER_API_KEY as string, process.env.OPENROUTER_MODEL || 'meta-llama/llama-3.1-8b-instruct:free', input, { 'HTTP-Referer': 'https://vaultx-mu.vercel.app', 'X-Title': 'VaultX AI Assistant' }));
+    if (process.env.GROQ_API_KEY) providers.push(() => callOpenAiCompatible('Groq', 'https://api.groq.com/openai/v1', process.env.GROQ_API_KEY as string, 'openai/gpt-oss-120b', input));
+    if (process.env.OPENROUTER_API_KEY) providers.push(() => callOpenAiCompatible('OpenRouter', 'https://openrouter.ai/api/v1', process.env.OPENROUTER_API_KEY as string, 'nvidia/nemotron-3.5-super-vl:free', input, { 'HTTP-Referer': 'https://vaultx-mu.vercel.app', 'X-Title': 'VaultX AI Assistant' }));
     if (process.env.CLOUDFLARE_API_KEY && process.env.CLOUDFLARE_ACCOUNT_ID) providers.push(() => callCloudflare(input));
 
-    for (const provider of providers) {
+    if (providers.length === 0) {
+      console.error('[VaultX AI] no provider configured; expected GROQ_API_KEY, OPENROUTER_API_KEY, or CLOUDFLARE_API_KEY + CLOUDFLARE_ACCOUNT_ID');
+    }
+    for (const [index, provider] of providers.entries()) {
       try {
         return NextResponse.json(await provider());
-      } catch {
-        // Try the next configured provider. Provider details stay server-side.
+      } catch (caught) {
+        const message = caught instanceof Error ? caught.message : String(caught);
+        console.error(`[VaultX AI] provider ${index + 1} failed: ${message}`);
+        // Try the next configured provider. The real provider error stays in server logs.
       }
     }
 
     return NextResponse.json({ error: 'AI provider unavailable. Try again in a moment.' }, { status: 503 });
-  } catch {
+  } catch (caught) {
+    console.error('[VaultX AI] request failed:', caught instanceof Error ? caught.message : caught);
     return NextResponse.json({ error: 'AI request could not be processed.' }, { status: 400 });
   }
 }
