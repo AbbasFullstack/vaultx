@@ -18,6 +18,20 @@ type JsonRpcResponse = {
   error?: { message?: string };
 };
 
+type AiPlan = {
+  to: string;
+  amount: string;
+  gasEstimate: string;
+  total: string;
+  risk: string;
+};
+
+type AiReply = {
+  type: 'plan' | 'explain' | 'scam_check' | 'gas_tip';
+  message: string;
+  plan?: AiPlan;
+};
+
 const NETWORKS = [
   { id: 'amoy', short: 'AMOY', name: 'Polygon Amoy', symbol: 'POL', binance: 'POLUSDT', explorer: 'https://amoy.polygonscan.com', faucet: 'https://faucet.polygon.technology' },
   { id: 'sepolia', short: 'SEPOLIA', name: 'Ethereum Sepolia', symbol: 'ETH', binance: 'ETHUSDT', explorer: 'https://sepolia.etherscan.io', faucet: 'https://cloud.google.com/application/web3/faucet/ethereum/sepolia' },
@@ -82,6 +96,11 @@ export default function Dashboard() {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(0);
+  const [aiInput, setAiInput] = useState('');
+  const [aiReply, setAiReply] = useState<AiReply | null>(null);
+  const [aiPlan, setAiPlan] = useState<AiPlan | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
 
   const loadActivity = async (netId: string, addr: string) => {
     const chainIds: Record<string, string> = { amoy: '80002', sepolia: '11155111', base: '84532' };
@@ -190,20 +209,20 @@ export default function Dashboard() {
     router.push('/');
   };
 
-  const sendTx = async () => {
+  const sendTx = async (approvedTo = to, approvedAmount = amount) => {
     setError('');
     setTxHash('');
-    if (!isAddress(to)) {
+    if (!isAddress(approvedTo)) {
       setError('Invalid address');
       return;
     }
-    if (!amount || parseFloat(amount) <= 0) {
+    if (!approvedAmount || parseFloat(approvedAmount) <= 0) {
       setError('Sahi amount daalein');
       return;
     }
     setSending(true);
     try {
-      const tx = await wallet!.sendTransaction({ to, value: parseEther(amount) });
+      const tx = await wallet!.sendTransaction({ to: approvedTo, value: parseEther(approvedAmount) });
       setTxHash(tx.hash);
       setTo('');
       setAmount('');
@@ -223,6 +242,46 @@ export default function Dashboard() {
       else setError(message);
     }
     setSending(false);
+  };
+
+  const askAi = async (message = aiInput) => {
+    const trimmed = message.trim();
+    if (!trimmed || aiLoading) return;
+    setAiLoading(true);
+    setAiError('');
+    setAiPlan(null);
+    try {
+      const recentTransactions = activity.slice(0, 8).map((tx) => ({
+        hash: tx.hash,
+        from: tx.from?.hash || '',
+        to: tx.to?.hash || '',
+        value: tx.value || '0',
+        timestamp: tx.timestamp,
+      }));
+      const response = await fetch('/api/ai-agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: trimmed, address, balance: balance || '0', recentTransactions }),
+      });
+      const data = await response.json() as AiReply & { error?: string };
+      if (!response.ok) throw new Error(data.error || 'AI Assistant unavailable');
+      setAiReply(data);
+      if (data.type === 'plan' && data.plan) setAiPlan(data.plan);
+      setAiInput('');
+    } catch (caught) {
+      setAiError(caught instanceof Error ? caught.message : 'AI Assistant unavailable');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const approveAiPlan = async () => {
+    if (!aiPlan || !isAddress(aiPlan.to)) {
+      setAiError('AI plan has an invalid recipient address. Cancel it and try again.');
+      return;
+    }
+    setAiPlan(null);
+    await sendTx(aiPlan.to, aiPlan.amount);
   };
 
   const usdValue = balance ? parseFloat(balance) * price : 0;
@@ -336,6 +395,34 @@ export default function Dashboard() {
           )}
         </div>
 
+        {/* AI Assistant */}
+        <div className="bg-white/[0.03] border border-cyan-400/20 rounded-3xl p-6 backdrop-blur-xl shadow-lg shadow-cyan-950/10">
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-white/70"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400/25 to-purple-500/25 text-cyan-200">✦</span> AI Assistant</h2>
+              <p className="mt-2 text-xs leading-5 text-white/45">Ask about your balance, a transaction, gas, or a recipient address.</p>
+            </div>
+            {activity.length > 0 && <button onClick={() => { const latest = activity[0]; void askAi(`Explain this transaction: ${latest.hash}`); }} className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[11px] font-semibold text-white/65 transition hover:border-cyan-300/30 hover:text-cyan-100">Explain latest tx</button>}
+          </div>
+          <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-300/20 bg-amber-300/[0.06] p-3 text-[11px] leading-5 text-amber-100/75">
+            <span className="shrink-0 text-amber-300">⚠</span><span><strong className="text-amber-100">TESTNET ONLY</strong> - AI never sees your Private Key. AI plans, YOU approve, then it sends.</span>
+          </div>
+          <form onSubmit={(event) => { event.preventDefault(); void askAi(); }} className="flex gap-2">
+            <input value={aiInput} onChange={(event) => setAiInput(event.target.value)} placeholder="Mera balance kitna hai? / 0.1 POL is address pe bhejo" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-xs text-white placeholder:text-white/30 outline-none transition focus:border-cyan-300/50" />
+            <button type="submit" disabled={aiLoading || !aiInput.trim()} className="rounded-xl bg-gradient-to-r from-cyan-500 to-purple-600 px-4 py-3 text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40">{aiLoading ? 'Thinking…' : 'Ask'}</button>
+          </form>
+          {aiError && <p className="mt-3 rounded-xl border border-red-400/20 bg-red-400/[0.06] p-3 text-xs text-red-200">{aiError}</p>}
+          {aiReply && <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-4"><p className="text-[10px] font-bold uppercase tracking-widest text-cyan-300/70">{aiReply.type.replace('_', ' ')}</p><p className="mt-2 text-sm leading-6 text-white/80">{aiReply.message}</p></div>}
+          {aiPlan && (
+            <div className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/[0.06] p-4">
+              <div className="flex items-center justify-between gap-3"><p className="text-xs font-bold uppercase tracking-widest text-amber-200">Transaction Plan</p><span className="rounded-full bg-amber-300/15 px-2 py-1 text-[10px] font-semibold text-amber-100">Approval required</span></div>
+              <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2"><p className="rounded-lg bg-black/20 p-2"><span className="text-white/40">To</span><br /><span className="break-all font-mono text-white/80">{aiPlan.to}</span></p><p className="rounded-lg bg-black/20 p-2"><span className="text-white/40">Amount</span><br /><span className="font-mono text-white/80">{aiPlan.amount} {network.symbol}</span></p><p className="rounded-lg bg-black/20 p-2"><span className="text-white/40">Gas</span><br /><span className="text-white/80">{aiPlan.gasEstimate}</span></p><p className="rounded-lg bg-black/20 p-2"><span className="text-white/40">Total</span><br /><span className="text-white/80">{aiPlan.total}</span></p></div>
+              <p className="mt-3 text-xs text-amber-100/75"><strong>Risk:</strong> {aiPlan.risk}</p>
+              <div className="mt-4 flex gap-2"><button onClick={() => void approveAiPlan()} disabled={sending} className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-600 px-3 py-3 text-xs font-bold transition hover:opacity-90 disabled:opacity-40">Approve &amp; Send</button><button onClick={() => setAiPlan(null)} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs font-semibold text-white/65 transition hover:bg-white/10">Cancel</button></div>
+            </div>
+          )}
+        </div>
+
         {/* Faucet */}
         {balance !== null && parseFloat(balance) === 0 && (
           <div className="bg-amber-500/[0.08] border border-amber-500/20 rounded-2xl p-5 backdrop-blur-xl">
@@ -392,7 +479,7 @@ export default function Dashboard() {
           )}
 
           <button
-            onClick={sendTx}
+            onClick={() => void sendTx()}
             disabled={sending}
             className="w-full py-3.5 rounded-xl bg-gradient-to-r from-purple-500 to-blue-600 font-bold disabled:opacity-50 hover:scale-[1.01] transition-all"
           >
