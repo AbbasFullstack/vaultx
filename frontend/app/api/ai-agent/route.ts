@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
 
-const REQUEST_TIMEOUT_MS = 8_000;
+const REQUEST_TIMEOUT_MS = 25_000;
 const MAX_MESSAGE_LENGTH = 2_000;
 const MAX_TRANSACTIONS = 8;
 
@@ -44,6 +44,20 @@ function containsSensitiveField(value: unknown): boolean {
 
 function cleanJsonText(value: string) {
   return value.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+}
+
+function parseProviderJson(value: string) {
+  const cleaned = cleanJsonText(value);
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error('Provider returned invalid JSON');
+  }
 }
 
 function normalizeResponse(value: unknown): AgentResponse {
@@ -115,7 +129,6 @@ async function callOpenAiCompatible(provider: string, baseUrl: string, apiKey: s
       model,
       temperature: 0.1,
       max_tokens: 500,
-      response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: systemPrompt() },
         { role: 'user', content: userPrompt(input) },
@@ -126,17 +139,30 @@ async function callOpenAiCompatible(provider: string, baseUrl: string, apiKey: s
   const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
   const text = data.choices?.[0]?.message?.content;
   if (!text) throw new Error(`${provider} returned no content`);
-  return normalizeResponse(JSON.parse(cleanJsonText(text)));
+  return normalizeResponse(parseProviderJson(text));
 }
 
 async function callCloudflare(input: AgentRequest) {
   const apiKey = process.env.CLOUDFLARE_API_KEY;
+  const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+  const email = process.env.CLOUDFLARE_EMAIL;
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  if (!apiKey || !accountId) throw new Error('Cloudflare credentials are not configured');
+  if (!accountId || (!apiToken && (!apiKey || !email))) {
+    throw new Error('Cloudflare credentials are not configured; set CLOUDFLARE_API_TOKEN or CLOUDFLARE_API_KEY + CLOUDFLARE_EMAIL');
+  }
   const model = '@cf/openai/gpt-oss-120b';
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (apiToken) {
+    headers.Authorization = `Bearer ${apiToken}`;
+    console.info('[VaultX AI] Cloudflare auth: API token (Bearer)');
+  } else {
+    headers['X-Auth-Email'] = email as string;
+    headers['X-Auth-Key'] = apiKey as string;
+    console.info('[VaultX AI] Cloudflare auth: Global API key (X-Auth-Email + X-Auth-Key)');
+  }
   const response = await fetchWithTimeout(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+    headers,
     body: JSON.stringify({
       messages: [
         { role: 'system', content: systemPrompt() },
@@ -150,7 +176,7 @@ async function callCloudflare(input: AgentRequest) {
   const data = await response.json() as { result?: { response?: string } };
   const text = data.result?.response;
   if (!text) throw new Error('Cloudflare returned no content');
-  return normalizeResponse(JSON.parse(cleanJsonText(text)));
+  return normalizeResponse(parseProviderJson(text));
 }
 
 export async function POST(request: Request) {
@@ -169,25 +195,30 @@ export async function POST(request: Request) {
     }
 
     const input: AgentRequest = { message, address, balance, recentTransactions };
-    const providers: Array<() => Promise<AgentResponse>> = [];
-    if (process.env.GROQ_API_KEY) providers.push(() => callOpenAiCompatible('Groq', 'https://api.groq.com/openai/v1', process.env.GROQ_API_KEY as string, 'openai/gpt-oss-120b', input));
-    if (process.env.OPENROUTER_API_KEY) providers.push(() => callOpenAiCompatible('OpenRouter', 'https://openrouter.ai/api/v1', process.env.OPENROUTER_API_KEY as string, 'nvidia/nemotron-3.5-super-vl:free', input, { 'HTTP-Referer': 'https://vaultx-mu.vercel.app', 'X-Title': 'VaultX AI Assistant' }));
-    if (process.env.CLOUDFLARE_API_KEY && process.env.CLOUDFLARE_ACCOUNT_ID) providers.push(() => callCloudflare(input));
+    const providers: Array<{ name: string; call: () => Promise<AgentResponse> }> = [];
+    const providerErrors: string[] = [];
+    if (process.env.GROQ_API_KEY) providers.push({ name: 'Groq', call: () => callOpenAiCompatible('Groq', 'https://api.groq.com/openai/v1', process.env.GROQ_API_KEY as string, 'openai/gpt-oss-120b', input) });
+    if (process.env.OPENROUTER_API_KEY) providers.push({ name: 'OpenRouter', call: () => callOpenAiCompatible('OpenRouter', 'https://openrouter.ai/api/v1', process.env.OPENROUTER_API_KEY as string, 'nvidia/nemotron-3.5-super-vl:free', input, { 'HTTP-Referer': 'https://vaultx-mu.vercel.app', 'X-Title': 'VaultX AI Assistant' }) });
+    if ((process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY && process.env.CLOUDFLARE_EMAIL) && process.env.CLOUDFLARE_ACCOUNT_ID) providers.push({ name: 'Cloudflare', call: () => callCloudflare(input) });
 
     if (providers.length === 0) {
-      console.error('[VaultX AI] no provider configured; expected GROQ_API_KEY, OPENROUTER_API_KEY, or CLOUDFLARE_API_KEY + CLOUDFLARE_ACCOUNT_ID');
+      console.error('[VaultX AI] no provider configured; expected GROQ_API_KEY, OPENROUTER_API_KEY, or CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_KEY + CLOUDFLARE_EMAIL + CLOUDFLARE_ACCOUNT_ID');
     }
-    for (const [index, provider] of providers.entries()) {
+    for (const provider of providers) {
       try {
-        return NextResponse.json(await provider());
+        return NextResponse.json(await provider.call());
       } catch (caught) {
         const message = caught instanceof Error ? caught.message : String(caught);
-        console.error(`[VaultX AI] provider ${index + 1} failed: ${message}`);
-        // Try the next configured provider. The real provider error stays in server logs.
+        providerErrors.push(`${provider.name}: ${message}`);
+        console.error(`[VaultX AI] ${provider.name} failed: ${message}`);
+        // Try the next configured provider. Error details are also returned temporarily for debugging.
       }
     }
 
-    return NextResponse.json({ error: 'AI provider unavailable. Try again in a moment.' }, { status: 503 });
+    return NextResponse.json({
+      error: 'AI provider unavailable',
+      debug: providerErrors.length > 0 ? providerErrors.join(' | ') : 'No provider configured',
+    }, { status: 503 });
   } catch (caught) {
     console.error('[VaultX AI] request failed:', caught instanceof Error ? caught.message : caught);
     return NextResponse.json({ error: 'AI request could not be processed.' }, { status: 400 });
