@@ -261,7 +261,7 @@ export default function Dashboard() {
       const response = await fetch('/api/ai-agent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: trimmed, address, balance: balance || '0', recentTransactions }),
+        body: JSON.stringify({ message: trimmed, address, balance: balance || '0', recentTransactions, network: network.name }),
       });
       const data = await response.json() as AiReply & { error?: string };
       if (!response.ok) throw new Error(data.error || 'AI Assistant unavailable');
@@ -402,7 +402,7 @@ export default function Dashboard() {
               <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-white/70"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400/25 to-purple-500/25 text-cyan-200">✦</span> AI Assistant</h2>
               <p className="mt-2 text-xs leading-5 text-white/45">Ask about your balance, a transaction, gas, or a recipient address.</p>
             </div>
-            {activity.length > 0 && <button onClick={() => { const latest = activity[0]; void askAi(`Explain this transaction: ${latest.hash}`); }} className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[11px] font-semibold text-white/65 transition hover:border-cyan-300/30 hover:text-cyan-100">Explain latest tx</button>}
+            {activity.length > 0 && <button onClick={() => { const latestTx = activity[0]; void askAi(`Explain tx ${latestTx.hash}`); }} className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[11px] font-semibold text-white/65 transition hover:border-cyan-300/30 hover:text-cyan-100">Explain latest tx</button>}
           </div>
           <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-300/20 bg-amber-300/[0.06] p-3 text-[11px] leading-5 text-amber-100/75">
             <span className="shrink-0 text-amber-300">⚠</span><span><strong className="text-amber-100">TESTNET ONLY</strong> - AI never sees your Private Key. AI plans, YOU approve, then it sends.</span>
