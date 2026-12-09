@@ -58,7 +58,7 @@ function parseProviderJson(value: string) {
     const start = cleaned.indexOf('{');
     const end = cleaned.lastIndexOf('}');
     if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
-    throw new Error('Provider returned invalid JSON');
+    return { type: 'info', message: cleaned };
   }
 }
 
@@ -202,8 +202,8 @@ export async function POST(request: Request) {
 
     const input: AgentRequest = { message, address, balance, recentTransactions, network };
     const providers: Array<{ name: string; call: () => Promise<AgentResponse> }> = [
-      { name: 'Groq', call: () => callOpenAiCompatible('Groq', 'https://api.groq.com/openai/v1', process.env.GROQ_API_KEY, 'llama-3.3-70b-versatile', input) },
-      { name: 'OpenRouter', call: () => callOpenAiCompatible('OpenRouter', 'https://openrouter.ai/api/v1', process.env.OPENROUTER_API_KEY, 'meta-llama/llama-3.3-70b-instruct:free', input, { 'HTTP-Referer': 'https://vaultx-mu.vercel.app', 'X-Title': 'VaultX AI Assistant' }) },
+      { name: 'Groq', call: () => callOpenAiCompatible('Groq', 'https://api.groq.com/openai/v1', process.env.GROQ_API_KEY, 'openai/gpt-oss-120b', input) },
+      { name: 'OpenRouter', call: () => callOpenAiCompatible('OpenRouter', 'https://openrouter.ai/api/v1', process.env.OPENROUTER_API_KEY, '【entity-nvidia¦canonical_name=NVIDIA】/nemotron-3.5-super-vl:free', input, { 'HTTP-Referer': 'https://vaultx-mu.vercel.app', 'X-Title': 'VaultX AI Assistant' }) },
     ];
     const providerErrors: string[] = [];
 
