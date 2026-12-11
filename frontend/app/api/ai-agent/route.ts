@@ -44,13 +44,25 @@ type SanitizedTransaction = {
 
 type PlanDetails = {
   address: string;
+  addressCandidate: string;
   amountText: string;
   amount: number;
+};
+
+type RecipientValidation = {
+  blocked: boolean;
+  risk: 'SAFE' | 'CAUTION' | 'HIGH RISK';
+  summary: string;
+  message?: string;
 };
 
 const NO_TRANSACTION_INFO =
   'Konsi tx explain karun? Latest tx ka exact hash bhejo ya list se choose karo. Main guess nahi karunga.';
 const RECIPIENT_INFO = 'Recipient address (0x...) aur amount (POL) dono bhejo.';
+const INVALID_RECIPIENT_INFO =
+  'BLOCKED: Invalid recipient address. Address must be 0x + 40 hexadecimal characters (42 characters total). Please give a correct recipient address and amount (POL).';
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const DEAD_ADDRESS = '0x000000000000000000000000000000000000dead';
 const SENSITIVE_INFO =
   'Security ke liye private key, seed phrase, password, mnemonic ya keystore yahan share na karein. AI ko inki zarurat nahi hai.';
 
@@ -179,12 +191,70 @@ function transactionHashInMessage(message: string) {
 }
 
 function extractPlanDetails(message: string): PlanDetails {
-  const address = message.match(/\b0x[a-fA-F0-9]{40}\b/)?.[0] || '';
-  const withoutAddress = message.replace(address, ' ');
+  const addressCandidate = message.match(/\b0x[^\s,;!?]+/i)?.[0].replace(/[.]+$/, '') || '';
+  const address = /^0x[a-fA-F0-9]{40}$/.test(addressCandidate) ? addressCandidate : '';
+  const withoutAddress = message.replace(addressCandidate, ' ');
   const amountMatch = withoutAddress.match(/\b(?:0?\.\d+|\d+(?:\.\d+)?)\b/);
   const amountText = amountMatch?.[0] || '';
   const amount = normalizeNumber(amountText) ?? 0;
-  return { address, amountText, amount };
+  return { address, addressCandidate, amountText, amount };
+}
+
+function validateRecipient(input: AgentRequest, details: PlanDetails): RecipientValidation {
+  if (!details.addressCandidate || !/^0x[a-fA-F0-9]{40}$/.test(details.addressCandidate)) {
+    return {
+      blocked: true,
+      risk: 'HIGH RISK',
+      summary: 'Format = BLOCKED',
+      message: INVALID_RECIPIENT_INFO,
+    };
+  }
+
+  const normalizedRecipient = details.address.toLowerCase();
+  if (normalizedRecipient === ZERO_ADDRESS) {
+    return {
+      blocked: true,
+      risk: 'HIGH RISK',
+      summary: 'Format = OK; Zero Address = BLOCKED',
+      message: 'BLOCKED: This is Zero / Burn address. POL sent here will be lost forever. Please give a different recipient address.',
+    };
+  }
+
+  if (normalizedRecipient === DEAD_ADDRESS) {
+    return {
+      blocked: true,
+      risk: 'HIGH RISK',
+      summary: 'Format = OK; Known Burn Address = BLOCKED',
+      message: 'BLOCKED: This is a known burn / dead address. POL sent here will be lost forever. Please give a different recipient address.',
+    };
+  }
+
+  if (input.address && normalizedRecipient === input.address.toLowerCase()) {
+    return {
+      blocked: true,
+      risk: 'HIGH RISK',
+      summary: 'Format = OK; Self Address = BLOCKED',
+      message: 'BLOCKED: You cannot send to your own address.',
+    };
+  }
+
+  const hasHistory = input.recentTransactions.some(
+    (transaction) => transaction.from.toLowerCase() === normalizedRecipient || transaction.to.toLowerCase() === normalizedRecipient,
+  );
+
+  if (!hasHistory) {
+    return {
+      blocked: false,
+      risk: 'CAUTION',
+      summary: 'Format = OK; Zero Check = PASS; Self Check = PASS; Risk = CAUTION (new address, no history found)',
+    };
+  }
+
+  return {
+    blocked: false,
+    risk: 'SAFE',
+    summary: 'Format = OK; Zero Check = PASS; Self Check = PASS; Risk = SAFE (history found; still verify recipient)',
+  };
 }
 
 function isPlanRequest(message: string) {
@@ -223,23 +293,24 @@ function balanceResponse(input: AgentRequest): AgentResponse {
   };
 }
 
-function planResponse(input: AgentRequest, details: PlanDetails): AgentResponse {
+function planResponse(input: AgentRequest, details: PlanDetails, validation: RecipientValidation): AgentResponse {
   const currency = currencyForNetwork(input.network);
   const balance = normalizeNumber(input.balance);
   const hasEnoughForAmount = balance !== null && balance >= details.amount;
+  const balanceStep = `Current balance ${input.balance || '0'} ${currency}; Amount ${details.amountText} ${currency}; Enough for amount? ${hasEnoughForAmount ? 'Yes, gas still needs checking' : 'No'}`;
   const risk = hasEnoughForAmount
-    ? `Balance amount ke liye enough lag raha hai, lekin network gas approval se pehle wallet mein recheck karein.`
+    ? `${validation.risk}: Balance amount ke liye enough lag raha hai, lekin network gas approval se pehle wallet mein recheck karein.`
     : balance !== null
-      ? `Balance amount ke liye enough nahi lag raha. Approve na karein jab tak balance aur gas confirm na ho.`
-      : `Balance aur network gas approval se pehle wallet mein confirm karein.`;
+      ? `${validation.risk}: Balance amount ke liye enough nahi lag raha. Approve na karein jab tak balance aur gas confirm na ho.`
+      : `${validation.risk}: Balance aur network gas approval se pehle wallet mein confirm karein.`;
 
   return {
     type: 'plan',
-    message: `Plan ready. Step 1: recipient address validate hua. Step 2: ${currency} balance aur gas check hoga. Gas choices: Low / Normal / Fast — wallet approval screen par estimate compare hoga. Step 3: aap Approve karenge to existing wallet transaction execute karega. AI automatically send nahi karta.`,
+    message: `PLAN:\nStep 1 - Validation: ${validation.summary}\nStep 2 - Balance: ${balanceStep}\nStep 3 - Gas: Low / Normal / Fast in ${currency}; wallet approval screen par exact estimate compare hoga.\nStep 4 - Approval: User Approve ka wait hoga; AI auto-send nahi karega.`,
     plan: {
       to: details.address,
       amount: details.amountText,
-      gasEstimate: `Wallet approval par ${currency} mein estimate karega`,
+      gasEstimate: `Low / Normal / Fast ${currency} estimate wallet approval par`,
       total: `${details.amountText} ${currency} + network gas`,
       risk,
     },
@@ -344,8 +415,8 @@ function enforceAmoyCurrency(response: AgentResponse, network: string) {
 function systemPrompt() {
   return `You are VaultX's testnet wallet safety assistant. Reply with JSON only.
 You are an advisor, planner, and explainer. You never send transactions, never call a wallet, and never ask for private keys, seed phrases, passwords, mnemonics, or keystores.
-For send requests, return type "plan" only if the user message has a valid 0x address with exactly 40 hexadecimal characters after 0x and a numeric amount greater than zero. Otherwise return type "info" with: "Recipient address (0x...) aur amount (POL) dono bhejo."
-A plan must clearly list validation, balance/gas checking, and the separate human approval step. Never invent an address, amount, gas value, transaction hash, status, or safety guarantee.
+For send requests, return type "plan" only if the user message has a valid 0x address with exactly 40 hexadecimal characters after 0x and a numeric amount greater than zero. Reject the zero address, known burn/dead addresses, and the sender's own address. If any check fails, return type "info" with BLOCKED and never include a plan. A fresh address with no supplied history is CAUTION, not SAFE, and needs a 0.01 POL test recommendation.
+A plan must use these four steps: Step 1 - Validation (format, zero, self, risk); Step 2 - Balance (current balance, amount, gas and enough/not enough); Step 3 - Gas (Low / Normal / Fast without invented live prices); Step 4 - Approval (wait for explicit user approval; AI never auto-sends). Never invent an address, amount, gas value, transaction hash, status, or safety guarantee.
 For explain requests, use only the supplied transaction data. If the exact hash or relevant data is missing, ask for it instead of guessing.
 For scam checks, use only supplied history and say CAUTION when evidence is incomplete. Never say an address is 100% safe.
 For gas tips, say when live gas data is not supplied. Offer Low / Normal / Fast as wallet choices without inventing current prices.
@@ -446,10 +517,17 @@ export async function POST(request: Request) {
 
     if (isPlanRequest(message)) {
       const planDetails = extractPlanDetails(message);
-      if (!planDetails.address || planDetails.amount <= 0) {
+      if (planDetails.amount <= 0) {
         return NextResponse.json(infoResponse(RECIPIENT_INFO));
       }
-      return NextResponse.json(planResponse(input, planDetails));
+      if (!planDetails.address) {
+        return NextResponse.json(infoResponse(planDetails.addressCandidate ? INVALID_RECIPIENT_INFO : RECIPIENT_INFO));
+      }
+      const validation = validateRecipient(input, planDetails);
+      if (validation.blocked) {
+        return NextResponse.json(infoResponse(validation.message || INVALID_RECIPIENT_INFO));
+      }
+      return NextResponse.json(planResponse(input, planDetails, validation));
     }
 
     if (isScamRequest(message)) {
