@@ -15,6 +15,7 @@ type AgentPlan = {
   gasEstimate: string;
   total: string;
   risk: string;
+  riskScore: number;
 };
 
 type AgentResponse = {
@@ -52,6 +53,7 @@ type PlanDetails = {
 type RecipientValidation = {
   blocked: boolean;
   risk: 'SAFE' | 'CAUTION' | 'HIGH RISK';
+  riskScore: number;
   summary: string;
   message?: string;
 };
@@ -60,7 +62,7 @@ const NO_TRANSACTION_INFO =
   'Konsi tx explain karun? Latest tx ka exact hash bhejo ya list se choose karo. Main guess nahi karunga.';
 const RECIPIENT_INFO = 'Recipient address (0x...) aur amount (POL) dono bhejo.';
 const INVALID_RECIPIENT_INFO =
-  'BLOCKED: Invalid recipient address. Address must be 0x + 40 hexadecimal characters (42 characters total). Please give a correct recipient address and amount (POL).';
+  'BLOCKED: Invalid recipient address. Risk Score: 0/100 — HIGH RISK - BLOCK. Address must be 0x + 40 hexadecimal characters (42 characters total). Please give a correct recipient address and amount (POL).';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const DEAD_ADDRESS = '0x000000000000000000000000000000000000dead';
 const SENSITIVE_INFO =
@@ -205,6 +207,7 @@ function validateRecipient(input: AgentRequest, details: PlanDetails): Recipient
     return {
       blocked: true,
       risk: 'HIGH RISK',
+      riskScore: 0,
       summary: 'Format = BLOCKED',
       message: INVALID_RECIPIENT_INFO,
     };
@@ -215,8 +218,9 @@ function validateRecipient(input: AgentRequest, details: PlanDetails): Recipient
     return {
       blocked: true,
       risk: 'HIGH RISK',
+      riskScore: 0,
       summary: 'Format = OK; Zero Address = BLOCKED',
-      message: 'BLOCKED: This is Zero / Burn address. POL sent here will be lost forever. Please give a different recipient address.',
+      message: 'BLOCKED: This is Zero / Burn address. Risk Score: 0/100 — HIGH RISK - BLOCK. POL sent here will be lost forever. Please give a different recipient address.',
     };
   }
 
@@ -224,8 +228,9 @@ function validateRecipient(input: AgentRequest, details: PlanDetails): Recipient
     return {
       blocked: true,
       risk: 'HIGH RISK',
+      riskScore: 0,
       summary: 'Format = OK; Known Burn Address = BLOCKED',
-      message: 'BLOCKED: This is a known burn / dead address. POL sent here will be lost forever. Please give a different recipient address.',
+      message: 'BLOCKED: This is a known burn / dead address. Risk Score: 0/100 — HIGH RISK - BLOCK. POL sent here will be lost forever. Please give a different recipient address.',
     };
   }
 
@@ -233,8 +238,9 @@ function validateRecipient(input: AgentRequest, details: PlanDetails): Recipient
     return {
       blocked: true,
       risk: 'HIGH RISK',
+      riskScore: 0,
       summary: 'Format = OK; Self Address = BLOCKED',
-      message: 'BLOCKED: You cannot send to your own address.',
+      message: 'BLOCKED: You cannot send to your own address. Risk Score: 0/100 — HIGH RISK - BLOCK.',
     };
   }
 
@@ -246,14 +252,16 @@ function validateRecipient(input: AgentRequest, details: PlanDetails): Recipient
     return {
       blocked: false,
       risk: 'CAUTION',
-      summary: 'Format = OK; Zero Check = PASS; Self Check = PASS; Risk = CAUTION (new address, no history found)',
+      riskScore: 40,
+      summary: 'Format = OK; Zero Check = PASS; Self Check = PASS; Risk = CAUTION (new address, no history found); Risk Score = 40/100',
     };
   }
 
   return {
     blocked: false,
     risk: 'SAFE',
-    summary: 'Format = OK; Zero Check = PASS; Self Check = PASS; Risk = SAFE (history found; still verify recipient)',
+    riskScore: 80,
+    summary: 'Format = OK; Zero Check = PASS; Self Check = PASS; Risk = SAFE (history found; still verify recipient); Risk Score = 80/100',
   };
 }
 
@@ -312,7 +320,8 @@ function planResponse(input: AgentRequest, details: PlanDetails, validation: Rec
       amount: details.amountText,
       gasEstimate: `Low / Normal / Fast ${currency} estimate wallet approval par`,
       total: `${details.amountText} ${currency} + network gas`,
-      risk,
+      risk: `${risk} Risk Score: ${validation.riskScore}/100.`,
+      riskScore: validation.riskScore,
     },
   };
 }
@@ -390,6 +399,7 @@ function normalizeResponse(value: unknown): AgentResponse {
       gasEstimate: safeString(plan.gasEstimate, 200) || 'Unknown',
       total: safeString(plan.total, 200) || 'Review before sending',
       risk: safeString(plan.risk, 500) || 'Review recipient carefully',
+      riskScore: typeof plan.riskScore === 'number' ? plan.riskScore : 0,
     };
   }
   return response;

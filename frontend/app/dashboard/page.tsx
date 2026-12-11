@@ -24,13 +24,46 @@ type AiPlan = {
   gasEstimate: string;
   total: string;
   risk: string;
+  riskScore: number;
 };
 
 type AiReply = {
-  type: 'plan' | 'explain' | 'scam_check' | 'gas_tip';
+  type: 'plan' | 'explain' | 'scam_check' | 'gas_tip' | 'info';
   message: string;
   plan?: AiPlan;
 };
+
+type AiHistoryLog = {
+  id: string;
+  createdAt: string;
+  prompt: string;
+  responseType: AiReply['type'] | 'error';
+  message: string;
+  plan?: AiPlan;
+  status: 'completed' | 'pending' | 'approved' | 'rejected' | 'error';
+  decision?: 'approved' | 'rejected';
+  txHash?: string;
+  networkId: string;
+  networkName: string;
+  explorer: string;
+};
+
+const AI_HISTORY_LIMIT = 20;
+const AI_HISTORY_KEY_PREFIX = 'vaultx_ai_history_v1:';
+
+function aiHistoryKey(walletAddress: string) {
+  return `${AI_HISTORY_KEY_PREFIX}${walletAddress.toLowerCase() || 'default'}`;
+}
+
+function makeAiLogId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function riskLabel(score: number) {
+  if (score <= 30) return 'HIGH RISK - BLOCK';
+  if (score <= 70) return 'CAUTION - First send only 0.01 POL test';
+  return 'SAFE - Can send with Approve';
+}
 
 const NETWORKS = [
   { id: 'amoy', short: 'AMOY', name: 'Polygon Amoy', symbol: 'POL', binance: 'POLUSDT', explorer: 'https://amoy.polygonscan.com', faucet: 'https://faucet.polygon.technology' },
@@ -101,6 +134,43 @@ export default function Dashboard() {
   const [aiPlan, setAiPlan] = useState<AiPlan | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
+  const [aiHistory, setAiHistory] = useState<AiHistoryLog[]>([]);
+  const [activeAiLogId, setActiveAiLogId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!address) return;
+    try {
+      const stored = window.localStorage.getItem(aiHistoryKey(address));
+      const parsed = stored ? JSON.parse(stored) : [];
+      setAiHistory(Array.isArray(parsed) ? parsed.slice(0, AI_HISTORY_LIMIT) : []);
+    } catch {
+      setAiHistory([]);
+    }
+  }, [address]);
+
+  const persistAiHistory = (nextOrUpdater: AiHistoryLog[] | ((previous: AiHistoryLog[]) => AiHistoryLog[])) => {
+    setAiHistory((previous) => {
+      const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(previous) : nextOrUpdater;
+      const trimmed = next.slice(0, AI_HISTORY_LIMIT);
+      if (address) window.localStorage.setItem(aiHistoryKey(address), JSON.stringify(trimmed));
+      return trimmed;
+    });
+  };
+
+  const addAiHistory = (entry: Omit<AiHistoryLog, 'id' | 'createdAt'>) => {
+    const log: AiHistoryLog = { ...entry, id: makeAiLogId(), createdAt: new Date().toISOString() };
+    persistAiHistory((previous) => [log, ...previous]);
+    return log.id;
+  };
+
+  const updateAiHistory = (id: string, patch: Partial<AiHistoryLog>) => {
+    persistAiHistory((previous) => previous.map((entry) => entry.id === id ? { ...entry, ...patch } : entry));
+  };
+
+  const clearAiHistory = () => {
+    persistAiHistory([]);
+    if (address) window.localStorage.removeItem(aiHistoryKey(address));
+  };
 
   const loadActivity = async (netId: string, addr: string) => {
     const chainIds: Record<string, string> = { amoy: '80002', sepolia: '11155111', base: '84532' };
@@ -209,21 +279,23 @@ export default function Dashboard() {
     router.push('/');
   };
 
-  const sendTx = async (approvedTo = to, approvedAmount = amount) => {
+  const sendTx = async (approvedTo = to, approvedAmount = amount): Promise<string | null> => {
     setError('');
     setTxHash('');
     if (!isAddress(approvedTo)) {
       setError('Invalid address');
-      return;
+      return null;
     }
     if (!approvedAmount || parseFloat(approvedAmount) <= 0) {
       setError('Sahi amount daalein');
-      return;
+      return null;
     }
     setSending(true);
+    let sentHash: string | null = null;
     try {
       const tx = await wallet!.sendTransaction({ to: approvedTo, value: parseEther(approvedAmount) });
       setTxHash(tx.hash);
+      sentHash = tx.hash;
       setTo('');
       setAmount('');
       setTimeout(async () => {
@@ -242,6 +314,7 @@ export default function Dashboard() {
       else setError(message);
     }
     setSending(false);
+    return sentHash;
   };
 
   const askAi = async (message = aiInput) => {
@@ -250,6 +323,7 @@ export default function Dashboard() {
     setAiLoading(true);
     setAiError('');
     setAiPlan(null);
+    let logId: string | null = null;
     try {
       const recentTransactions = activity.slice(0, 8).map((tx) => ({
         hash: tx.hash,
@@ -258,6 +332,16 @@ export default function Dashboard() {
         value: tx.value || '0',
         timestamp: tx.timestamp,
       }));
+      logId = addAiHistory({
+        prompt: trimmed,
+        responseType: 'info',
+        message: 'AI response pending…',
+        status: 'pending',
+        networkId: network.id,
+        networkName: network.name,
+        explorer: network.explorer,
+      });
+      setActiveAiLogId(logId);
       const response = await fetch('/api/ai-agent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -267,9 +351,17 @@ export default function Dashboard() {
       if (!response.ok) throw new Error(data.error || 'AI Assistant unavailable');
       setAiReply(data);
       if (data.type === 'plan' && data.plan) setAiPlan(data.plan);
+      updateAiHistory(logId, {
+        responseType: data.type,
+        message: data.message,
+        plan: data.plan,
+        status: data.type === 'plan' ? 'pending' : 'completed',
+      });
       setAiInput('');
     } catch (caught) {
-      setAiError(caught instanceof Error ? caught.message : 'AI Assistant unavailable');
+      const message = caught instanceof Error ? caught.message : 'AI Assistant unavailable';
+      setAiError(message);
+      if (logId) updateAiHistory(logId, { responseType: 'error', message, status: 'error' });
     } finally {
       setAiLoading(false);
     }
@@ -280,8 +372,12 @@ export default function Dashboard() {
       setAiError('AI plan has an invalid recipient address. Cancel it and try again.');
       return;
     }
+    const planLogId = activeAiLogId;
+    if (planLogId) updateAiHistory(planLogId, { status: 'approved', decision: 'approved' });
+    const approvedPlan = aiPlan;
     setAiPlan(null);
-    await sendTx(aiPlan.to, aiPlan.amount);
+    const sentHash = await sendTx(approvedPlan.to, approvedPlan.amount);
+    if (planLogId) updateAiHistory(planLogId, sentHash ? { status: 'completed', decision: 'approved', txHash: sentHash } : { status: 'error', decision: 'approved' });
   };
 
   const usdValue = balance ? parseFloat(balance) * price : 0;
@@ -337,6 +433,13 @@ export default function Dashboard() {
               {n.short}
             </button>
           ))}
+        </div>
+
+        {/* Public Portfolio Card */}
+        <div className="bg-white/[0.03] border border-white/[0.06] rounded-2xl p-4 backdrop-blur-xl">
+          <p className="text-[10px] uppercase tracking-widest font-bold text-cyan-300/70">Built by Abbas Hussain</p>
+          <p className="mt-2 text-sm font-semibold text-white/85">Full Stack AI Engineer</p>
+          <p className="mt-2 text-xs leading-5 text-white/50">DevDesk V2 - 100% Live · VaultX - 100% Live · Oracle Agentic AI Foundations - 1Z0-1157-26</p>
         </div>
 
         {/* Balance Card */}
@@ -418,7 +521,36 @@ export default function Dashboard() {
               <div className="flex items-center justify-between gap-3"><p className="text-xs font-bold uppercase tracking-widest text-amber-200">Transaction Plan</p><span className="rounded-full bg-amber-300/15 px-2 py-1 text-[10px] font-semibold text-amber-100">Approval required</span></div>
               <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2"><p className="rounded-lg bg-black/20 p-2"><span className="text-white/40">To</span><br /><span className="break-all font-mono text-white/80">{aiPlan.to}</span></p><p className="rounded-lg bg-black/20 p-2"><span className="text-white/40">Amount</span><br /><span className="font-mono text-white/80">{aiPlan.amount} {network.symbol}</span></p><p className="rounded-lg bg-black/20 p-2"><span className="text-white/40">Gas</span><br /><span className="text-white/80">{aiPlan.gasEstimate}</span></p><p className="rounded-lg bg-black/20 p-2"><span className="text-white/40">Total</span><br /><span className="text-white/80">{aiPlan.total}</span></p></div>
               <p className="mt-3 text-xs text-amber-100/75"><strong>Risk:</strong> {aiPlan.risk}</p>
-              <div className="mt-4 flex gap-2"><button onClick={() => void approveAiPlan()} disabled={sending} className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-600 px-3 py-3 text-xs font-bold transition hover:opacity-90 disabled:opacity-40">Approve &amp; Send</button><button onClick={() => setAiPlan(null)} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs font-semibold text-white/65 transition hover:bg-white/10">Cancel</button></div>
+              <p className="mt-2 text-xs font-semibold text-cyan-200">Risk Score: {aiPlan.riskScore}/100 — {riskLabel(aiPlan.riskScore)}</p>
+              <div className="mt-4 flex gap-2"><button onClick={() => void approveAiPlan()} disabled={sending || aiPlan.riskScore <= 30} className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-600 px-3 py-3 text-xs font-bold transition hover:opacity-90 disabled:opacity-40">Approve &amp; Send</button><button onClick={() => { if (activeAiLogId) updateAiHistory(activeAiLogId, { status: 'rejected', decision: 'rejected' }); setAiPlan(null); }} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs font-semibold text-white/65 transition hover:bg-white/10">Cancel</button></div>
+            </div>
+          )}
+        </div>
+
+        {/* AI History */}
+        <div className="bg-white/[0.03] border border-white/[0.06] rounded-3xl p-6 backdrop-blur-xl">
+          <div className="flex items-center justify-between gap-3 mb-5">
+            <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-white/40">
+              <History className="w-4 h-4 text-cyan-400" /> AI History
+            </h2>
+            <button onClick={clearAiHistory} disabled={aiHistory.length === 0} className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[10px] font-semibold text-white/60 transition hover:border-red-400/30 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-30">Clear History</button>
+          </div>
+          {aiHistory.length === 0 ? (
+            <p className="text-xs text-white/40 text-center py-4">AI prompts, Plans, approvals aur Tx Hash yahan save honge.</p>
+          ) : (
+            <div className="space-y-3">
+              {aiHistory.slice(0, AI_HISTORY_LIMIT).map((entry) => (
+                <div key={entry.id} className="rounded-xl border border-white/[0.06] bg-black/20 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-[10px] text-white/35">{new Date(entry.createdAt).toLocaleString()} · {entry.status}{entry.decision ? ` · ${entry.decision}` : ''}</p>
+                    <span className="text-[10px] uppercase tracking-wider text-cyan-300/70">{entry.responseType.replace('_', ' ')}</span>
+                  </div>
+                  <p className="mt-2 text-xs text-white/80 break-words">{entry.prompt}</p>
+                  <p className="mt-2 text-xs leading-5 text-white/50 whitespace-pre-line">{entry.message}</p>
+                  {entry.plan && <p className="mt-2 text-[10px] text-amber-200/75">Risk Score: {entry.plan.riskScore}/100 — {riskLabel(entry.plan.riskScore)}</p>}
+                  {entry.txHash && <a href={`${entry.explorer}/tx/${entry.txHash}`} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[10px] text-emerald-300 underline break-all">Tx Hash: {entry.txHash} <ExternalLink className="w-3 h-3" /></a>}
+                </div>
+              ))}
             </div>
           )}
         </div>
