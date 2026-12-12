@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Wallet, JsonRpcProvider, parseEther, formatEther, isAddress } from 'ethers';
 import { KeyRound, Copy, Check, ExternalLink, Send, LogOut, Droplets, Activity, History, ArrowUpRight, ArrowDownLeft, Eye, EyeOff } from 'lucide-react';
@@ -63,6 +63,24 @@ function riskLabel(score: number) {
   if (score <= 30) return 'HIGH RISK - BLOCK';
   if (score <= 70) return 'CAUTION - First send only 0.01 POL test';
   return 'SAFE - Can send with Approve';
+}
+
+function visibleAiMessage(message: string) {
+  return message
+    .split('\n')
+    .filter((line) => !/^thinking:\s*$/i.test(line.trim()) && !/^-\s*intent\s+\d+:/i.test(line.trim()))
+    .join('\n')
+    .replace(/^\n+|\n+$/g, '')
+    .replace(/\n{3,}/g, '\n\n');
+}
+
+function renderAiMessage(message: string): ReactNode {
+  return visibleAiMessage(message).split('\n').map((line, index, lines) => (
+    <span key={`${index}-${line.slice(0, 12)}`}>
+      {line.startsWith('Balance:') || line.startsWith('Calculation:') ? <strong>{line}</strong> : line}
+      {index < lines.length - 1 && <br />}
+    </span>
+  ));
 }
 
 const NETWORKS = [
@@ -142,7 +160,15 @@ export default function Dashboard() {
     try {
       const stored = window.localStorage.getItem(aiHistoryKey(address));
       const parsed = stored ? JSON.parse(stored) : [];
-      setAiHistory(Array.isArray(parsed) ? parsed.slice(0, AI_HISTORY_LIMIT) : []);
+      const cleaned = Array.isArray(parsed)
+        ? parsed.slice(0, AI_HISTORY_LIMIT).map((entry) => (
+          entry && typeof entry === 'object' && typeof (entry as AiHistoryLog).message === 'string'
+            ? { ...entry, message: visibleAiMessage((entry as AiHistoryLog).message) }
+            : entry
+        ))
+        : [];
+      setAiHistory(cleaned);
+      if (Array.isArray(parsed)) window.localStorage.setItem(aiHistoryKey(address), JSON.stringify(cleaned));
     } catch {
       setAiHistory([]);
     }
@@ -349,11 +375,12 @@ export default function Dashboard() {
       });
       const data = await response.json() as AiReply & { error?: string };
       if (!response.ok) throw new Error(data.error || 'AI Assistant unavailable');
-      setAiReply(data);
+      const publicReply = { ...data, message: visibleAiMessage(data.message) };
+      setAiReply(publicReply);
       if (data.type === 'plan' && data.plan) setAiPlan(data.plan);
       updateAiHistory(logId, {
         responseType: data.type,
-        message: data.message,
+        message: publicReply.message,
         plan: data.plan,
         status: data.type === 'plan' ? 'pending' : 'completed',
       });
@@ -515,7 +542,7 @@ export default function Dashboard() {
             <button type="submit" disabled={aiLoading || !aiInput.trim()} className="rounded-xl bg-gradient-to-r from-cyan-500 to-purple-600 px-4 py-3 text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40">{aiLoading ? 'Thinking…' : 'Ask'}</button>
           </form>
           {aiError && <p className="mt-3 rounded-xl border border-red-400/20 bg-red-400/[0.06] p-3 text-xs text-red-200">{aiError}</p>}
-          {aiReply && <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-4"><p className="text-[10px] font-bold uppercase tracking-widest text-cyan-300/70">{aiReply.type.replace('_', ' ')}</p><p className="mt-2 text-sm leading-6 text-white/80">{aiReply.message}</p></div>}
+          {aiReply && <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-4"><p className="text-[10px] font-bold uppercase tracking-widest text-cyan-300/70">{aiReply.type.replace('_', ' ')}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-white/80">{renderAiMessage(aiReply.message)}</p></div>}
           {aiPlan && (
             <div className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/[0.06] p-4">
               <div className="flex items-center justify-between gap-3"><p className="text-xs font-bold uppercase tracking-widest text-amber-200">Transaction Plan</p><span className="rounded-full bg-amber-300/15 px-2 py-1 text-[10px] font-semibold text-amber-100">Approval required</span></div>
@@ -546,7 +573,7 @@ export default function Dashboard() {
                     <span className="text-[10px] uppercase tracking-wider text-cyan-300/70">{entry.responseType.replace('_', ' ')}</span>
                   </div>
                   <p className="mt-2 text-xs text-white/80 break-words">{entry.prompt}</p>
-                  <p className="mt-2 text-xs leading-5 text-white/50 whitespace-pre-line">{entry.message}</p>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-5 text-white/50">{renderAiMessage(entry.message)}</p>
                   {entry.plan && <p className="mt-2 text-[10px] text-amber-200/75">Risk Score: {entry.plan.riskScore}/100 — {riskLabel(entry.plan.riskScore)}</p>}
                   {entry.txHash && <a href={`${entry.explorer}/tx/${entry.txHash}`} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[10px] text-emerald-300 underline break-all">Tx Hash: {entry.txHash} <ExternalLink className="w-3 h-3" /></a>}
                 </div>
