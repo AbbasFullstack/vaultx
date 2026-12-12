@@ -22,6 +22,8 @@ type AgentResponse = {
   type: AgentType;
   message: string;
   plan?: AgentPlan;
+  source?: 'calculator' | 'hybrid' | 'ai';
+  durationMs?: number;
 };
 
 type AgentRequest = {
@@ -29,6 +31,7 @@ type AgentRequest = {
   address: string;
   balance: string;
   price?: string;
+  task?: 'general' | 'testing_advice';
   recentTransactions: SanitizedTransaction[];
   network: string;
 };
@@ -275,6 +278,11 @@ function isHypotheticalSendRequest(message: string) {
   return /\b(?:agar|if|suppose|assuming)\b|kitna\s+(?:bachega|bachay?ga|left|remain)|how\s+much\s+will\s+(?:i|my)\s+balance\s+(?:be|remain)/i.test(message);
 }
 
+function hasTestingAdviceIntent(message: string) {
+  return /\b(?:test(?:ing)?|testing\s+ke?li(?:e|a)|test\s+amount|small\s+amount|first\s+send)\b/i.test(message)
+    || /kitna\s+amount\s+(?:acha|theek|best|safe)/i.test(message);
+}
+
 function isRealSendRequest(message: string) {
   if (isHypotheticalSendRequest(message)) return false;
   return /\b(?:send|bhej(?:\s+do|o)?|transfer|pay|forward|move)\b/i.test(message)
@@ -309,6 +317,10 @@ function infoResponse(message: string): AgentResponse {
   return { type: 'info', message };
 }
 
+function withSource(response: AgentResponse, source: AgentResponse['source'], startedAt: number) {
+  return { ...response, source, durationMs: Math.max(0, Date.now() - startedAt) };
+}
+
 function balanceSummary(input: AgentRequest) {
   const currency = currencyForNetwork(input.network);
   const amount = normalizeNumber(input.balance);
@@ -333,11 +345,13 @@ function hypotheticalResponse(input: AgentRequest, amount: number): AgentRespons
 
   const afterAmount = currentBalance - amount;
   const afterGas = afterAmount - APPROXIMATE_GAS;
+  const amountDecimals = amount.toString().split('.')[1]?.length || 0;
+  const precision = Math.max(4, amountDecimals);
   const balanceText = balanceSummary(input);
   const gasText = `${APPROXIMATE_GAS.toFixed(4)} ${currency} approximate gas reserve`;
   return {
     type: 'explain',
-    message: `${thinkingLine(['Balance question — current wallet balance use karunga', `Hypothetical calculation — ${amount} ${currency} send assume karunga`, 'No real send requested — address, Plan ya confirmation action ki zarurat nahi'])}\n\n${balanceText}\n\nCalculation:\n${currentBalance.toFixed(4)} - ${amount} = ${afterAmount.toFixed(4)} ${currency}\nMinus approx. gas (${gasText}) = ~${Math.max(afterGas, 0).toFixed(4)} ${currency} left\n\nYeh sirf estimate hai; actual gas wallet approval screen par confirm hogi. Jab asli mein bhejna ho to recipient address bhejo, tab Plan banaunga.`,
+    message: `${thinkingLine(['Balance question — current wallet balance use karunga', `Hypothetical calculation — ${amount} ${currency} send assume karunga`, 'No real send requested — address, Plan ya confirmation action ki zarurat nahi'])}\n\n${balanceText}\n\nCalculation:\n${currentBalance.toFixed(precision)} - ${amount.toFixed(precision)} = ${afterAmount.toFixed(precision)} ${currency}\nMinus approx. gas (${gasText}) = ~${Math.max(afterGas, 0).toFixed(precision)} ${currency} left\n\nYeh sirf estimate hai; actual gas wallet approval screen par confirm hogi. Jab asli mein bhejna ho to recipient address bhejo, tab Plan banaunga.`,
   };
 }
 
@@ -472,7 +486,8 @@ function enforceAmoyCurrency(response: AgentResponse, network: string) {
 function systemPrompt() {
   return `You are VaultX's testnet wallet safety assistant. Reply with JSON only.
 You are an advisor, planner, and explainer. You never send transactions, never call a wallet, and never ask for private keys, seed phrases, passwords, mnemonics, or keystores.
-First decompose every message into all intents. If there are multiple questions, answer every intent in order and show a brief THINKING section. Understand Roman Urdu mixed with English and reply in the same simple Roman Urdu + English style.
+First decompose every message into all intents. If there are multiple questions, answer every intent in order and show a brief THINKING section internally. Understand Roman Urdu mixed with English and reply in the same simple Roman Urdu + English style.
+When task is "testing_advice", answer only the testing-advice intent in simple Roman Urdu + English. Give practical, conservative testnet guidance, do not invent live gas or balances, and do not return a transaction plan.
 Words such as agar, if, suppose, assuming, kitna bachega, or how much will remain indicate a hypothetical calculation, not a real send. For hypothetical sends, do not ask for an address, do not return a plan, and do not show an approval action. Use the supplied balance and clearly label gas as an estimate.
 For send requests, return type "plan" only if the user message has a valid 0x address with exactly 40 hexadecimal characters after 0x and a numeric amount greater than zero. Reject the zero address, known burn/dead addresses, and the sender's own address. If any check fails, return type "info" with BLOCKED and never include a plan. A fresh address with no supplied history is CAUTION, not SAFE, and needs a 0.01 POL test recommendation.
 A plan must use these four steps: Step 1 - Validation (format, zero, self, risk); Step 2 - Balance (current balance, amount, gas and enough/not enough); Step 3 - Gas (Low / Normal / Fast without invented live prices); Step 4 - Approval (wait for explicit user approval; AI never auto-sends). Never invent an address, amount, gas value, transaction hash, status, or safety guarantee.
@@ -486,6 +501,7 @@ Use easy Urdu + English with direct, honest wording. Valid output shape: {"type"
 function userPrompt(input: AgentRequest) {
   return JSON.stringify({
     userMessage: input.message,
+    task: input.task || 'general',
     walletAddress: input.address,
     balance: input.balance,
     livePrice: input.price,
@@ -546,8 +562,49 @@ async function callOpenAiCompatible(
   return enforceAmoyCurrency(normalizeResponse(parseProviderResponse(text)), input.network);
 }
 
+async function callProviders(input: AgentRequest) {
+  const providers: Array<{ name: string; call: () => Promise<AgentResponse> }> = [
+    {
+      name: 'Groq',
+      call: () => callOpenAiCompatible(
+        'Groq',
+        'https://api.groq.com/openai/v1',
+        process.env.GROQ_API_KEY,
+        'openai/gpt-oss-120b',
+        input,
+      ),
+    },
+    {
+      name: 'OpenRouter',
+      call: () => callOpenAiCompatible(
+        'OpenRouter',
+        'https://openrouter.ai/api/v1',
+        process.env.OPENROUTER_API_KEY,
+        'nvidia/nemotron-3.5-super-vl:free',
+        input,
+        { 'HTTP-Referer': 'https://vaultx-mu.vercel.app', 'X-Title': 'VaultX AI Assistant' },
+      ),
+    },
+  ];
+  const providerErrors: string[] = [];
+
+  for (const provider of providers) {
+    try {
+      return enforceAmoyCurrency(await provider.call(), input.network);
+    } catch (caught) {
+      const errorMessage = redactDiagnostic(caught instanceof Error ? caught.message : String(caught));
+      providerErrors.push(`${provider.name}: ${errorMessage}`);
+      console.error(`[VaultX AI] ${provider.name} failed: ${errorMessage}`);
+    }
+  }
+
+  console.error(`[VaultX AI] all providers failed: ${providerErrors.join(' | ')}`);
+  throw new Error(`AI busy hai. Groq/OpenRouter dono unavailable: ${providerErrors.join(' | ')}`);
+}
+
 export async function POST(request: Request) {
   try {
+    const startedAt = Date.now();
     const body = await request.json() as Record<string, unknown>;
     if (containsSensitiveMaterial(body)) {
       return NextResponse.json({ error: SENSITIVE_INFO }, { status: 400 });
@@ -573,96 +630,72 @@ export async function POST(request: Request) {
     // These deterministic guards run before any provider. They make critical actions safe
     // even if a model is unavailable or returns malformed JSON.
     if (isExplainRequest(message) && !hash) {
-      return NextResponse.json(infoResponse(NO_TRANSACTION_INFO));
+      return NextResponse.json(withSource(infoResponse(NO_TRANSACTION_INFO), 'calculator', startedAt));
     }
 
     const hypotheticalAmount = extractAmountFromMessage(message);
     const hasBalanceIntent = isBalanceRequest(message);
 
     if (isHypotheticalSendRequest(message) && hypotheticalAmount !== null) {
-      return NextResponse.json(hypotheticalResponse(input, hypotheticalAmount));
+      const calculatorResult = hypotheticalResponse(input, hypotheticalAmount);
+      if (hasTestingAdviceIntent(message)) {
+        const adviceInput: AgentRequest = { ...input, task: 'testing_advice' };
+        try {
+          const advice = await callProviders(adviceInput);
+          if (advice.type === 'plan') throw new Error('Testing advice provider returned a transaction plan');
+          return NextResponse.json(withSource({
+            type: 'explain',
+            message: `${calculatorResult.message}\n\nTesting Advice:\n${advice.message}`,
+          }, 'hybrid', startedAt));
+        } catch (caught) {
+          console.error(`[VaultX AI] testing advice unavailable: ${redactDiagnostic(caught instanceof Error ? caught.message : String(caught))}`);
+          return NextResponse.json({ error: 'AI busy hai. Testing advice ke liye Groq/OpenRouter se response nahi aaya. Dobara try karein.' }, { status: 503 });
+        }
+      }
+      return NextResponse.json(withSource(calculatorResult, 'calculator', startedAt));
     }
 
     if (isPlanRequest(message) && isRealSendRequest(message)) {
       const planDetails = extractPlanDetails(message);
       if (planDetails.amount <= 0) {
-        return NextResponse.json(infoResponse(`${hasBalanceIntent ? `${thinkingLine(['Balance question', 'Real send request detected, but amount is missing'])}\n\n${balanceSummary(input)}\n\n` : ''}${RECIPIENT_INFO}`));
+        return NextResponse.json(withSource(infoResponse(`${hasBalanceIntent ? `${thinkingLine(['Balance question', 'Real send request detected, but amount is missing'])}\n\n${balanceSummary(input)}\n\n` : ''}${RECIPIENT_INFO}`), 'calculator', startedAt));
       }
       if (!planDetails.address) {
-        return NextResponse.json(infoResponse(`${hasBalanceIntent ? `${thinkingLine(['Balance question', 'Real send request detected, but recipient address is missing or invalid'])}\n\n${balanceSummary(input)}\n\n` : ''}${planDetails.addressCandidate ? INVALID_RECIPIENT_INFO : RECIPIENT_INFO}`));
+        return NextResponse.json(withSource(infoResponse(`${hasBalanceIntent ? `${thinkingLine(['Balance question', 'Real send request detected, but recipient address is missing or invalid'])}\n\n${balanceSummary(input)}\n\n` : ''}${planDetails.addressCandidate ? INVALID_RECIPIENT_INFO : RECIPIENT_INFO}`), 'calculator', startedAt));
       }
       const validation = validateRecipient(input, planDetails);
       if (validation.blocked) {
-        return NextResponse.json(infoResponse(validation.message || INVALID_RECIPIENT_INFO));
+        return NextResponse.json(withSource(infoResponse(validation.message || INVALID_RECIPIENT_INFO), 'calculator', startedAt));
       }
-      return NextResponse.json(planResponse(input, planDetails, validation, hasBalanceIntent));
+      return NextResponse.json(withSource(planResponse(input, planDetails, validation, hasBalanceIntent), 'calculator', startedAt));
     }
 
     if (isScamRequest(message)) {
-      return NextResponse.json(scamResponse(input));
+      return NextResponse.json(withSource(scamResponse(input), 'calculator', startedAt));
     }
 
     if (hash && /\bexplain\b/i.test(message)) {
-      return NextResponse.json(explainTransactionResponse(input, hash));
+      return NextResponse.json(withSource(explainTransactionResponse(input, hash), 'calculator', startedAt));
     }
 
     if (isBalanceRequest(message)) {
-      return NextResponse.json(balanceResponse(input));
+      return NextResponse.json(withSource(balanceResponse(input), 'calculator', startedAt));
     }
 
     if (isGasRequest(message)) {
-      return NextResponse.json(gasResponse(input));
+      return NextResponse.json(withSource(gasResponse(input), 'calculator', startedAt));
     }
 
-    const providers: Array<{ name: string; call: () => Promise<AgentResponse> }> = [
-      {
-        name: 'Groq',
-        call: () => callOpenAiCompatible(
-          'Groq',
-          'https://api.groq.com/openai/v1',
-          process.env.GROQ_API_KEY,
-          'openai/gpt-oss-120b',
-          input,
-        ),
-      },
-      {
-        name: 'OpenRouter',
-        call: () => callOpenAiCompatible(
-          'OpenRouter',
-          'https://openrouter.ai/api/v1',
-          process.env.OPENROUTER_API_KEY,
-          'nvidia/nemotron-3.5-super-vl:free',
-          input,
-          { 'HTTP-Referer': 'https://vaultx-mu.vercel.app', 'X-Title': 'VaultX AI Assistant' },
-        ),
-      },
-    ];
-    const providerErrors: string[] = [];
-
-    for (const provider of providers) {
-      try {
-        const result = enforceAmoyCurrency(await provider.call(), input.network);
-        // A provider can never create a plan for an unvalidated request. Critical send
-        // requests were handled above, but this remains a second defensive boundary.
-        if (result.type === 'plan') {
-          return NextResponse.json(infoResponse(RECIPIENT_INFO));
-        }
-        return NextResponse.json(result);
-      } catch (caught) {
-        const errorMessage = redactDiagnostic(caught instanceof Error ? caught.message : String(caught));
-        providerErrors.push(`${provider.name}: ${errorMessage}`);
-        console.error(`[VaultX AI] ${provider.name} failed: ${errorMessage}`);
-      }
+    const result = await callProviders(input);
+    // A provider can never create a plan for an unvalidated request. Critical send
+    // requests were handled above, but this remains a second defensive boundary.
+    if (result.type === 'plan') {
+      return NextResponse.json(withSource(infoResponse(RECIPIENT_INFO), 'ai', startedAt));
     }
-
-    console.error(`[VaultX AI] all providers failed: ${providerErrors.join(' | ')}`);
-    return NextResponse.json({
-      error: 'AI provider unavailable',
-      debug: providerErrors.join(' | '),
-    }, { status: 503 });
+    return NextResponse.json(withSource(result, 'ai', startedAt));
   } catch (caught) {
     const message = redactDiagnostic(caught instanceof Error ? caught.message : String(caught));
     console.error(`[VaultX AI] request failed: ${message}`);
-    return NextResponse.json({ error: 'AI request could not be processed.' }, { status: 400 });
+    return NextResponse.json({ error: 'AI busy hai. Groq/OpenRouter se response nahi aaya. Dobara try karein.' }, { status: 503 });
   }
 }

@@ -31,6 +31,8 @@ type AiReply = {
   type: 'plan' | 'explain' | 'scam_check' | 'gas_tip' | 'info';
   message: string;
   plan?: AiPlan;
+  source?: 'calculator' | 'hybrid' | 'ai';
+  durationMs?: number;
 };
 
 type AiHistoryLog = {
@@ -43,6 +45,8 @@ type AiHistoryLog = {
   status: 'completed' | 'pending' | 'approved' | 'rejected' | 'error';
   decision?: 'approved' | 'rejected';
   txHash?: string;
+  source?: AiReply['source'];
+  durationMs?: number;
   networkId: string;
   networkName: string;
   explorer: string;
@@ -81,6 +85,13 @@ function renderAiMessage(message: string): ReactNode {
       {index < lines.length - 1 && <br />}
     </span>
   ));
+}
+
+function sourceBadge(source?: AiReply['source'], durationMs?: number) {
+  if (!source || typeof durationMs !== 'number') return '';
+  if (source === 'hybrid') return `Source: Calculator for numbers + AI for advice | Time: ${durationMs} ms`;
+  if (source === 'ai') return `Source: AI (Groq/OpenRouter) | Time: ${(durationMs / 1000).toFixed(1)} sec`;
+  return `Source: Calculator | Time: ${durationMs} ms`;
 }
 
 const NETWORKS = [
@@ -382,6 +393,8 @@ export default function Dashboard() {
         responseType: data.type,
         message: publicReply.message,
         plan: data.plan,
+        source: publicReply.source,
+        durationMs: publicReply.durationMs,
         status: data.type === 'plan' ? 'pending' : 'completed',
       });
       setAiInput('');
@@ -542,7 +555,7 @@ export default function Dashboard() {
             <button type="submit" disabled={aiLoading || !aiInput.trim()} className="rounded-xl bg-gradient-to-r from-cyan-500 to-purple-600 px-4 py-3 text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40">{aiLoading ? 'Thinking…' : 'Ask'}</button>
           </form>
           {aiError && <p className="mt-3 rounded-xl border border-red-400/20 bg-red-400/[0.06] p-3 text-xs text-red-200">{aiError}</p>}
-          {aiReply && <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-4"><p className="text-[10px] font-bold uppercase tracking-widest text-cyan-300/70">{aiReply.type.replace('_', ' ')}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-white/80">{renderAiMessage(aiReply.message)}</p></div>}
+          {aiReply && <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-4"><p className="text-[10px] font-bold uppercase tracking-widest text-cyan-300/70">{aiReply.type.replace('_', ' ')}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-white/80">{renderAiMessage(aiReply.message)}</p>{sourceBadge(aiReply.source, aiReply.durationMs) && <p className="mt-3 text-[10px] text-cyan-200/60">{sourceBadge(aiReply.source, aiReply.durationMs)}</p>}</div>}
           {aiPlan && (
             <div className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/[0.06] p-4">
               <div className="flex items-center justify-between gap-3"><p className="text-xs font-bold uppercase tracking-widest text-amber-200">Transaction Plan</p><span className="rounded-full bg-amber-300/15 px-2 py-1 text-[10px] font-semibold text-amber-100">Approval required</span></div>
@@ -574,6 +587,7 @@ export default function Dashboard() {
                   </div>
                   <p className="mt-2 text-xs text-white/80 break-words">{entry.prompt}</p>
                   <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-5 text-white/50">{renderAiMessage(entry.message)}</p>
+                  {sourceBadge(entry.source, entry.durationMs) && <p className="mt-2 text-[10px] text-cyan-200/60">{sourceBadge(entry.source, entry.durationMs)}</p>}
                   {entry.plan && <p className="mt-2 text-[10px] text-amber-200/75">Risk Score: {entry.plan.riskScore}/100 — {riskLabel(entry.plan.riskScore)}</p>}
                   {entry.txHash && <a href={`${entry.explorer}/tx/${entry.txHash}`} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[10px] text-emerald-300 underline break-all">Tx Hash: {entry.txHash} <ExternalLink className="w-3 h-3" /></a>}
                 </div>
