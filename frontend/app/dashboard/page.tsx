@@ -345,7 +345,7 @@ export default function Dashboard() {
       const response = await fetch('/api/ai-agent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: trimmed, address, balance: balance || '0', recentTransactions, network: network.name }),
+        body: JSON.stringify({ message: trimmed, address, balance: balance || '0', price: price ? String(price) : '', recentTransactions, network: network.name }),
       });
       const data = await response.json() as AiReply & { error?: string };
       if (!response.ok) throw new Error(data.error || 'AI Assistant unavailable');

@@ -28,6 +28,7 @@ type AgentRequest = {
   message: string;
   address: string;
   balance: string;
+  price?: string;
   recentTransactions: SanitizedTransaction[];
   network: string;
 };
@@ -61,6 +62,7 @@ type RecipientValidation = {
 const NO_TRANSACTION_INFO =
   'Konsi tx explain karun? Latest tx ka exact hash bhejo ya list se choose karo. Main guess nahi karunga.';
 const RECIPIENT_INFO = 'Recipient address (0x...) aur amount (POL) dono bhejo.';
+const APPROXIMATE_GAS = 0.0015;
 const INVALID_RECIPIENT_INFO =
   'BLOCKED: Invalid recipient address. Risk Score: 0/100 — HIGH RISK - BLOCK. Address must be 0x + 40 hexadecimal characters (42 characters total). Please give a correct recipient address and amount (POL).';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
@@ -266,7 +268,18 @@ function validateRecipient(input: AgentRequest, details: PlanDetails): Recipient
 }
 
 function isPlanRequest(message: string) {
-  return /\b(send|bhej|bhejo|transfer|pay|plan)\b/i.test(message);
+  return isRealSendRequest(message) || /\bplan\b/i.test(message);
+}
+
+function isHypotheticalSendRequest(message: string) {
+  return /\b(?:agar|if|suppose|assuming)\b|kitna\s+(?:bachega|bachay?ga|left|remain)|how\s+much\s+will\s+(?:i|my)\s+balance\s+(?:be|remain)/i.test(message);
+}
+
+function isRealSendRequest(message: string) {
+  if (isHypotheticalSendRequest(message)) return false;
+  return /\b(?:send|bhej(?:\s+do|o)?|transfer|pay|forward|move)\b/i.test(message)
+    || /\b(?:send|transfer|pay)\s+now\b/i.test(message)
+    || /\b(?:bhej|transfer|pay)\s+kar(?:o|do)\b/i.test(message);
 }
 
 function isExplainRequest(message: string) {
@@ -275,6 +288,13 @@ function isExplainRequest(message: string) {
 
 function isBalanceRequest(message: string) {
   return /\bbalance\b|kitna\s+(?:balance|hai)|how\s+much|wallet\s+(?:balance|mein)/i.test(message);
+}
+
+function extractAmountFromMessage(message: string) {
+  const withoutAddress = message.replace(/\b0x[a-fA-F0-9]{40}\b/g, ' ');
+  const match = withoutAddress.match(/\b(?:0?\.\d+|\d+(?:\.\d+)?)\b/);
+  const amount = match ? normalizeNumber(match[0]) : null;
+  return amount !== null && amount > 0 ? amount : null;
 }
 
 function isGasRequest(message: string) {
@@ -289,19 +309,46 @@ function infoResponse(message: string): AgentResponse {
   return { type: 'info', message };
 }
 
-function balanceResponse(input: AgentRequest): AgentResponse {
+function balanceSummary(input: AgentRequest) {
   const currency = currencyForNetwork(input.network);
+  const amount = normalizeNumber(input.balance);
+  const livePrice = normalizeNumber(input.price || '') ?? (isAmoyNetwork(input.network) ? 0.062 : 0);
+  const usd = amount !== null && livePrice > 0 ? ` (≈ $${(amount * livePrice).toFixed(4)} USD at $${livePrice.toFixed(3)}/${currency})` : '';
   const correction = isAmoyNetwork(input.network) && /\bETH\b/i.test(input.message)
     ? ' Amoy pe POL hota hai, ETH nahi.'
     : '';
+  return `Balance: Aapka current balance ${input.balance || '0'} ${currency}${usd} hai on ${input.network || 'selected network'}.${correction}`;
+}
 
+function thinkingLine(intents: string[]) {
+  return `THINKING:\n${intents.map((intent, index) => `- Intent ${index + 1}: ${intent}`).join('\n')}`;
+}
+
+function hypotheticalResponse(input: AgentRequest, amount: number): AgentResponse {
+  const currency = currencyForNetwork(input.network);
+  const currentBalance = normalizeNumber(input.balance);
+  if (currentBalance === null) {
+    return infoResponse(`${thinkingLine(['Balance question', `Hypothetical calculation for ${amount} ${currency}`, 'No real send requested — address is not needed'])}\n\nBalance available nahi hai, isliye exact remaining amount calculate nahi kar sakta. Wallet balance load hone ke baad dobara try karein.`);
+  }
+
+  const afterAmount = currentBalance - amount;
+  const afterGas = afterAmount - APPROXIMATE_GAS;
+  const balanceText = balanceSummary(input);
+  const gasText = `${APPROXIMATE_GAS.toFixed(4)} ${currency} approximate gas reserve`;
   return {
     type: 'explain',
-    message: `Aapka current balance ${input.balance || '0'} ${currency} hai on ${input.network || 'selected network'}.${correction} Send se pehle gas ke liye extra ${currency} zaroor rakhein.`,
+    message: `${thinkingLine(['Balance question — current wallet balance use karunga', `Hypothetical calculation — ${amount} ${currency} send assume karunga`, 'No real send requested — address, Plan ya confirmation action ki zarurat nahi'])}\n\n${balanceText}\n\nCalculation:\n${currentBalance.toFixed(4)} - ${amount} = ${afterAmount.toFixed(4)} ${currency}\nMinus approx. gas (${gasText}) = ~${Math.max(afterGas, 0).toFixed(4)} ${currency} left\n\nYeh sirf estimate hai; actual gas wallet approval screen par confirm hogi. Jab asli mein bhejna ho to recipient address bhejo, tab Plan banaunga.`,
   };
 }
 
-function planResponse(input: AgentRequest, details: PlanDetails, validation: RecipientValidation): AgentResponse {
+function balanceResponse(input: AgentRequest): AgentResponse {
+  return {
+    type: 'explain',
+    message: `${thinkingLine(['Balance question — current wallet balance use karunga', 'No real send request detected'])}\n\n${balanceSummary(input)}\nSend se pehle gas ke liye extra ${currencyForNetwork(input.network)} zaroor rakhein.`,
+  };
+}
+
+function planResponse(input: AgentRequest, details: PlanDetails, validation: RecipientValidation, includeBalanceAnswer = false): AgentResponse {
   const currency = currencyForNetwork(input.network);
   const balance = normalizeNumber(input.balance);
   const hasEnoughForAmount = balance !== null && balance >= details.amount;
@@ -314,7 +361,7 @@ function planResponse(input: AgentRequest, details: PlanDetails, validation: Rec
 
   return {
     type: 'plan',
-    message: `PLAN:\nStep 1 - Validation: ${validation.summary}\nStep 2 - Balance: ${balanceStep}\nStep 3 - Gas: Low / Normal / Fast in ${currency}; wallet approval screen par exact estimate compare hoga.\nStep 4 - Approval: User Approve ka wait hoga; AI auto-send nahi karega.`,
+    message: `${includeBalanceAnswer ? `${thinkingLine(['Balance question — current wallet balance use karunga', 'Real send request — recipient, amount aur safety checks validate karunga'])}\n\n${balanceSummary(input)}\n\n` : ''}PLAN:\nStep 1 - Validation: ${validation.summary}\nStep 2 - Balance: ${balanceStep}\nStep 3 - Gas: Low / Normal / Fast in ${currency}; wallet approval screen par exact estimate compare hoga.\nStep 4 - Approval: User Approve ka wait hoga; AI auto-send nahi karega.`,
     plan: {
       to: details.address,
       amount: details.amountText,
@@ -425,6 +472,8 @@ function enforceAmoyCurrency(response: AgentResponse, network: string) {
 function systemPrompt() {
   return `You are VaultX's testnet wallet safety assistant. Reply with JSON only.
 You are an advisor, planner, and explainer. You never send transactions, never call a wallet, and never ask for private keys, seed phrases, passwords, mnemonics, or keystores.
+First decompose every message into all intents. If there are multiple questions, answer every intent in order and show a brief THINKING section. Understand Roman Urdu mixed with English and reply in the same simple Roman Urdu + English style.
+Words such as agar, if, suppose, assuming, kitna bachega, or how much will remain indicate a hypothetical calculation, not a real send. For hypothetical sends, do not ask for an address, do not return a plan, and do not show an approval action. Use the supplied balance and clearly label gas as an estimate.
 For send requests, return type "plan" only if the user message has a valid 0x address with exactly 40 hexadecimal characters after 0x and a numeric amount greater than zero. Reject the zero address, known burn/dead addresses, and the sender's own address. If any check fails, return type "info" with BLOCKED and never include a plan. A fresh address with no supplied history is CAUTION, not SAFE, and needs a 0.01 POL test recommendation.
 A plan must use these four steps: Step 1 - Validation (format, zero, self, risk); Step 2 - Balance (current balance, amount, gas and enough/not enough); Step 3 - Gas (Low / Normal / Fast without invented live prices); Step 4 - Approval (wait for explicit user approval; AI never auto-sends). Never invent an address, amount, gas value, transaction hash, status, or safety guarantee.
 For explain requests, use only the supplied transaction data. If the exact hash or relevant data is missing, ask for it instead of guessing.
@@ -439,6 +488,7 @@ function userPrompt(input: AgentRequest) {
     userMessage: input.message,
     walletAddress: input.address,
     balance: input.balance,
+    livePrice: input.price,
     recentTransactions: input.recentTransactions,
     network: input.network,
   });
@@ -506,6 +556,7 @@ export async function POST(request: Request) {
     const message = typeof body.message === 'string' ? body.message.trim() : '';
     const address = typeof body.address === 'string' ? body.address : '';
     const balance = typeof body.balance === 'string' ? body.balance : '0';
+    const price = typeof body.price === 'string' ? body.price : '';
     const network = typeof body.network === 'string' ? body.network : '';
     const recentTransactions = sanitizeTransactions(body.recentTransactions);
 
@@ -516,7 +567,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: SENSITIVE_INFO }, { status: 400 });
     }
 
-    const input: AgentRequest = { message, address, balance, recentTransactions, network };
+    const input: AgentRequest = { message, address, balance, price, recentTransactions, network };
     const hash = transactionHashInMessage(message);
 
     // These deterministic guards run before any provider. They make critical actions safe
@@ -525,19 +576,26 @@ export async function POST(request: Request) {
       return NextResponse.json(infoResponse(NO_TRANSACTION_INFO));
     }
 
-    if (isPlanRequest(message)) {
+    const hypotheticalAmount = extractAmountFromMessage(message);
+    const hasBalanceIntent = isBalanceRequest(message);
+
+    if (isHypotheticalSendRequest(message) && hypotheticalAmount !== null) {
+      return NextResponse.json(hypotheticalResponse(input, hypotheticalAmount));
+    }
+
+    if (isPlanRequest(message) && isRealSendRequest(message)) {
       const planDetails = extractPlanDetails(message);
       if (planDetails.amount <= 0) {
-        return NextResponse.json(infoResponse(RECIPIENT_INFO));
+        return NextResponse.json(infoResponse(`${hasBalanceIntent ? `${thinkingLine(['Balance question', 'Real send request detected, but amount is missing'])}\n\n${balanceSummary(input)}\n\n` : ''}${RECIPIENT_INFO}`));
       }
       if (!planDetails.address) {
-        return NextResponse.json(infoResponse(planDetails.addressCandidate ? INVALID_RECIPIENT_INFO : RECIPIENT_INFO));
+        return NextResponse.json(infoResponse(`${hasBalanceIntent ? `${thinkingLine(['Balance question', 'Real send request detected, but recipient address is missing or invalid'])}\n\n${balanceSummary(input)}\n\n` : ''}${planDetails.addressCandidate ? INVALID_RECIPIENT_INFO : RECIPIENT_INFO}`));
       }
       const validation = validateRecipient(input, planDetails);
       if (validation.blocked) {
         return NextResponse.json(infoResponse(validation.message || INVALID_RECIPIENT_INFO));
       }
-      return NextResponse.json(planResponse(input, planDetails, validation));
+      return NextResponse.json(planResponse(input, planDetails, validation, hasBalanceIntent));
     }
 
     if (isScamRequest(message)) {
