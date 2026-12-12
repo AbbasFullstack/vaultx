@@ -70,7 +70,25 @@ function riskLabel(score: number) {
 }
 
 function visibleAiMessage(message: string) {
-  return message
+  let cleanMessage = message.trim();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const parsed: unknown = JSON.parse(cleanMessage);
+      if (typeof parsed === 'string') {
+        cleanMessage = parsed.trim();
+        continue;
+      }
+      if (parsed && typeof parsed === 'object' && typeof (parsed as { message?: unknown }).message === 'string') {
+        cleanMessage = ((parsed as { message: string }).message).trim();
+        continue;
+      }
+    } catch {
+      // Normal Urdu/English text is already display-safe.
+    }
+    break;
+  }
+
+  return cleanMessage
     .split('\n')
     .filter((line) => !/^thinking:\s*$/i.test(line.trim()) && !/^-\s*intent\s+\d+:/i.test(line.trim()))
     .join('\n')

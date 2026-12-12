@@ -103,6 +103,27 @@ function cleanJsonText(value: string) {
   return value.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
 }
 
+function cleanDisplayText(value: string) {
+  let current = cleanJsonText(value);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const parsed: unknown = JSON.parse(current);
+      if (typeof parsed === 'string') {
+        current = cleanJsonText(parsed);
+        continue;
+      }
+      if (parsed && typeof parsed === 'object' && typeof (parsed as Record<string, unknown>).message === 'string') {
+        current = cleanJsonText((parsed as Record<string, string>).message);
+        continue;
+      }
+    } catch {
+      // The provider returned normal text; keep it as-is.
+    }
+    break;
+  }
+  return current.replace(/^['"]|['"]$/g, '').trim();
+}
+
 function parseProviderResponse(value: string) {
   const cleaned = cleanJsonText(value);
   try {
@@ -448,7 +469,7 @@ function normalizeResponse(value: unknown): AgentResponse {
     ? item.type
     : 'info';
   const message = typeof item.message === 'string'
-    ? item.message.slice(0, 1_500)
+    ? cleanDisplayText(item.message).slice(0, 1_500)
     : 'AI response samajh nahi aayi. Dobara try karein.';
   const response: AgentResponse = { type, message };
 
