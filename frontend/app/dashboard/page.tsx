@@ -92,6 +92,8 @@ function visibleAiMessage(message: string) {
     .split('\n')
     .filter((line) => !/^thinking:\s*$/i.test(line.trim()) && !/^-\s*intent\s+\d+:/i.test(line.trim()))
     .join('\n')
+    .replace(/\*\*([\s\S]*?)\*\*/g, '$1')
+    .replace(/^\s*-\s+/gm, '• ')
     .replace(/^\n+|\n+$/g, '')
     .replace(/\n{3,}/g, '\n\n');
 }

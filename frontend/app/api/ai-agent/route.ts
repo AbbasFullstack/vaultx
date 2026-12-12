@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cleanDisplayText, cleanJsonText, extractAmountText } from '@/lib/ai-agent-text';
 
 export const runtime = 'nodejs';
 
@@ -99,31 +100,6 @@ function redactDiagnostic(value: string) {
     .slice(0, 800);
 }
 
-function cleanJsonText(value: string) {
-  return value.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
-}
-
-function cleanDisplayText(value: string) {
-  let current = cleanJsonText(value);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      const parsed: unknown = JSON.parse(current);
-      if (typeof parsed === 'string') {
-        current = cleanJsonText(parsed);
-        continue;
-      }
-      if (parsed && typeof parsed === 'object' && typeof (parsed as Record<string, unknown>).message === 'string') {
-        current = cleanJsonText((parsed as Record<string, string>).message);
-        continue;
-      }
-    } catch {
-      // The provider returned normal text; keep it as-is.
-    }
-    break;
-  }
-  return current.replace(/^['"]|['"]$/g, '').trim();
-}
-
 function parseProviderResponse(value: string) {
   const cleaned = cleanJsonText(value);
   try {
@@ -222,8 +198,7 @@ function extractPlanDetails(message: string): PlanDetails {
   const addressCandidate = message.match(/\b0x[^\s,;!?]+/i)?.[0].replace(/[.]+$/, '') || '';
   const address = /^0x[a-fA-F0-9]{40}$/.test(addressCandidate) ? addressCandidate : '';
   const withoutAddress = message.replace(addressCandidate, ' ');
-  const amountMatch = withoutAddress.match(/\b(?:0?\.\d+|\d+(?:\.\d+)?)\b/);
-  const amountText = amountMatch?.[0] || '';
+  const amountText = extractAmountText(withoutAddress);
   const amount = normalizeNumber(amountText) ?? 0;
   return { address, addressCandidate, amountText, amount };
 }
@@ -320,9 +295,8 @@ function isBalanceRequest(message: string) {
 }
 
 function extractAmountFromMessage(message: string) {
-  const withoutAddress = message.replace(/\b0x[a-fA-F0-9]{40}\b/g, ' ');
-  const match = withoutAddress.match(/\b(?:0?\.\d+|\d+(?:\.\d+)?)\b/);
-  const amount = match ? normalizeNumber(match[0]) : null;
+  const amountText = extractAmountText(message);
+  const amount = amountText ? normalizeNumber(amountText) : null;
   return amount !== null && amount > 0 ? amount : null;
 }
 
