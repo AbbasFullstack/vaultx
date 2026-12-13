@@ -163,13 +163,15 @@ export default function Dashboard() {
   const router = useRouter();
   const [netIndex, setNetIndex] = useState(0);
   const network = NETWORKS[netIndex];
+  const [demoMode] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1');
+  const demoAddress = '0xDemoReadOnly000000000000000000000000000000';
 
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(() => demoMode ? demoAddress : '');
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [privateKey, setPrivateKey] = useState('');
   const [showKey, setShowKey] = useState(false);
-  const [balance, setBalance] = useState<string | null>(null);
-  const [price, setPrice] = useState(0);
+  const [balance, setBalance] = useState<string | null>(() => demoMode ? '0.875550294651667' : null);
+  const [price, setPrice] = useState(() => demoMode ? 0.062 : 0);
   const [activity, setActivity] = useState<ActivityTransaction[]>([]);
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
@@ -188,21 +190,24 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!address) return;
-    try {
-      const stored = window.localStorage.getItem(aiHistoryKey(address));
-      const parsed = stored ? JSON.parse(stored) : [];
-      const cleaned = Array.isArray(parsed)
-        ? parsed.slice(0, AI_HISTORY_LIMIT).map((entry) => (
-          entry && typeof entry === 'object' && typeof (entry as AiHistoryLog).message === 'string'
-            ? { ...entry, message: visibleAiMessage((entry as AiHistoryLog).message) }
-            : entry
-        ))
-        : [];
-      setAiHistory(cleaned);
-      if (Array.isArray(parsed)) window.localStorage.setItem(aiHistoryKey(address), JSON.stringify(cleaned));
-    } catch {
-      setAiHistory([]);
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        const stored = window.localStorage.getItem(aiHistoryKey(address));
+        const parsed = stored ? JSON.parse(stored) : [];
+        const cleaned = Array.isArray(parsed)
+          ? parsed.slice(0, AI_HISTORY_LIMIT).map((entry) => (
+            entry && typeof entry === 'object' && typeof (entry as AiHistoryLog).message === 'string'
+              ? { ...entry, message: visibleAiMessage((entry as AiHistoryLog).message) }
+              : entry
+          ))
+          : [];
+        setAiHistory(cleaned);
+        if (Array.isArray(parsed)) window.localStorage.setItem(aiHistoryKey(address), JSON.stringify(cleaned));
+      } catch {
+        setAiHistory([]);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [address]);
 
   const persistAiHistory = (nextOrUpdater: AiHistoryLog[] | ((previous: AiHistoryLog[]) => AiHistoryLog[])) => {
@@ -269,6 +274,9 @@ export default function Dashboard() {
 
   useEffect(() => {
     const pk = sessionStorage.getItem('vaultx_pk');
+    if (demoMode) {
+      return;
+    }
     if (!pk) {
       router.push('/');
       return;
@@ -292,7 +300,7 @@ export default function Dashboard() {
       loadActivity(network.id, walletInstance.address);
     };
     void initializeWallet();
-  }, [network.id, router]);
+  }, [demoMode, network.id, router]);
 
   useEffect(() => {
     const updateTime = () => setNow(Date.now());
@@ -337,6 +345,10 @@ export default function Dashboard() {
   };
 
   const sendTx = async (approvedTo = to, approvedAmount = amount): Promise<string | null> => {
+    if (demoMode) {
+      setError('Demo Mode is read-only - no real transactions can be sent.');
+      return null;
+    }
     setError('');
     setTxHash('');
     if (!isAddress(approvedTo)) {
@@ -428,6 +440,10 @@ export default function Dashboard() {
   };
 
   const approveAiPlan = async () => {
+    if (demoMode) {
+      setAiError('Demo Mode is read-only - Approve & Send is disabled.');
+      return;
+    }
     if (!aiPlan || !isAddress(aiPlan.to)) {
       setAiError('AI plan has an invalid recipient address. Cancel it and try again.');
       return;
@@ -471,9 +487,12 @@ export default function Dashboard() {
             </div>
             <span className="text-sm font-semibold">VaultX</span>
           </div>
+          <div className="flex items-center gap-2">
+          {demoMode && <span className="rounded-lg border border-amber-300/25 bg-amber-300/[0.08] px-3 py-2 text-[10px] font-bold text-amber-200">DEMO · READ ONLY</span>}
           <button onClick={logout} className="flex items-center gap-2 px-3 py-2 rounded-xl border border-white/10 bg-white/5 text-xs font-semibold text-white/70 hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-400 transition-all">
             <LogOut className="w-3.5 h-3.5" /> Logout
           </button>
+          </div>
         </div>
       </header>
 
@@ -483,7 +502,7 @@ export default function Dashboard() {
           {NETWORKS.map((n, i) => (
             <button
               key={n.id}
-              onClick={() => setNetIndex(i)}
+              onClick={() => { if (!demoMode) setNetIndex(i); }}
               className={`flex-1 py-2.5 rounded-xl text-xs font-bold tracking-wider transition-all ${
                 i === netIndex
                   ? 'bg-gradient-to-r from-purple-500 to-blue-600 text-white shadow-lg shadow-purple-500/20'
@@ -533,7 +552,7 @@ export default function Dashboard() {
           </div>
 
           {/* Export Private Key */}
-          <div className="flex items-center gap-2 mt-3">
+          {!demoMode && <div className="flex items-center gap-2 mt-3">
             <button
               onClick={() => setShowKey(!showKey)}
               className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold text-white/60 hover:text-red-400 hover:border-red-500/30 transition"
@@ -549,8 +568,8 @@ export default function Dashboard() {
                 {copied ? '✓ Copied' : 'Copy Key'}
               </button>
             )}
-          </div>
-          {showKey && (
+          </div>}
+          {!demoMode && showKey && (
             <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mt-2">
               <p className="text-[10px] text-red-300 mb-1 font-bold">⚠️ SECRET - kisi ko mat dikhana!</p>
               <p className="font-mono text-[10px] text-red-200 break-all">{privateKey}</p>
@@ -582,7 +601,7 @@ export default function Dashboard() {
               <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2"><p className="rounded-lg bg-black/20 p-2"><span className="text-white/40">To</span><br /><span className="break-all font-mono text-white/80">{aiPlan.to}</span></p><p className="rounded-lg bg-black/20 p-2"><span className="text-white/40">Amount</span><br /><span className="font-mono text-white/80">{aiPlan.amount} {network.symbol}</span></p><p className="rounded-lg bg-black/20 p-2"><span className="text-white/40">Gas</span><br /><span className="text-white/80">{aiPlan.gasEstimate}</span></p><p className="rounded-lg bg-black/20 p-2"><span className="text-white/40">Total</span><br /><span className="text-white/80">{aiPlan.total}</span></p></div>
               <p className="mt-3 text-xs text-amber-100/75"><strong>Risk:</strong> {aiPlan.risk}</p>
               <p className="mt-2 text-xs font-semibold text-cyan-200">Risk Score: {aiPlan.riskScore}/100 — {riskLabel(aiPlan.riskScore)}</p>
-              <div className="mt-4 flex gap-2"><button onClick={() => void approveAiPlan()} disabled={sending || aiPlan.riskScore <= 30} className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-600 px-3 py-3 text-xs font-bold transition hover:opacity-90 disabled:opacity-40">Approve &amp; Send</button><button onClick={() => { if (activeAiLogId) updateAiHistory(activeAiLogId, { status: 'rejected', decision: 'rejected' }); setAiPlan(null); }} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs font-semibold text-white/65 transition hover:bg-white/10">Cancel</button></div>
+              <div className="mt-4 flex gap-2"><button onClick={() => void approveAiPlan()} disabled={demoMode || sending || aiPlan.riskScore <= 30} className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-600 px-3 py-3 text-xs font-bold transition hover:opacity-90 disabled:opacity-40">{demoMode ? 'Demo: Send Disabled' : 'Approve & Send'}</button><button onClick={() => { if (activeAiLogId) updateAiHistory(activeAiLogId, { status: 'rejected', decision: 'rejected' }); setAiPlan(null); }} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs font-semibold text-white/65 transition hover:bg-white/10">Cancel</button></div>
             </div>
           )}
         </div>

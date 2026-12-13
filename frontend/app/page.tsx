@@ -174,7 +174,7 @@ export default function Home() {
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 text-xs"><div className="rounded-xl border border-white/10 bg-white/[0.03] p-3"><span className="text-white/40">Network</span><p className="mt-1 font-semibold text-emerald-300">Connected preview</p></div><div className="rounded-xl border border-white/10 bg-white/[0.03] p-3"><span className="text-white/40">Transactions</span><p className="mt-1 font-semibold text-white/80">Disabled</p></div></div>
               <p className="mt-4 text-center text-xs leading-5 text-amber-100/65">This is sample data only. Demo View never creates a wallet, stores keys, or sends transactions.</p>
-              <button onClick={() => setDemoOpen(false)} className="mt-5 w-full rounded-xl bg-gradient-to-r from-violet-500 to-blue-600 px-4 py-3 text-sm font-bold transition hover:opacity-90">Close Demo</button>
+              <button onClick={() => router.push('/dashboard?demo=1')} className="mt-5 w-full rounded-xl bg-gradient-to-r from-violet-500 to-blue-600 px-4 py-3 text-sm font-bold transition hover:opacity-90">Open Demo Dashboard</button>
             </div>
           </div>
         )}

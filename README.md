@@ -23,7 +23,13 @@ VaultX is a portfolio project focused on safe wallet UX, encrypted browser stora
 
 ## 🚀 Live Demo
 
-Try the deployed application at **[vaultx-mu.vercel.app](https://vaultx-mu.vercel.app)**. The landing page also includes a **Try Demo View** read-only preview with sample `1.0 POL`; it does not create a wallet, store secrets, or send transactions.
+Try the deployed application at **[vaultx-mu.vercel.app](https://vaultx-mu.vercel.app)**. **Try Demo View** opens a safe read-only Demo Dashboard with sample `0.8756 POL`; it does not create a wallet, store secrets, sign transactions, or send funds. The demo still exposes the AI card, plan validation, history, risk score, and public portfolio card so the product flow can be reviewed safely.
+
+## ✅ Tested Live — 3/3 PASS
+
+- **Landing → Demo Dashboard:** sample Polygon Amoy balance renders as **POL**, never ETH.
+- **AI Assistant + History:** safe sample prompts render plain text and persist demo history in LocalStorage.
+- **Plan → Approve:** validation, Risk Score, caution state, and approval UI render; real execution is intentionally disabled in Demo Mode.
 
 ## ✨ Features
 
@@ -35,25 +41,20 @@ Try the deployed application at **[vaultx-mu.vercel.app](https://vaultx-mu.verce
 - 💸 **Testnet transactions** with recipient validation, balance/error states, and explorer links.
 - 📜 **Recent activity** through Routescan, Blockscout, and the server-side activity fallback.
 - 🧪 **Faucet guidance** when a selected testnet balance is empty.
-- 👀 **Read-only Demo View** for recruiters and visitors who want to understand the dashboard without creating a wallet.
+- 👀 **Read-only Demo Dashboard** for recruiters and visitors who want to understand the dashboard without creating a wallet.
 - 📘 **OpenAPI contract** and generated TypeScript client for the RPC/activity API surface.
 
 ## 🖼️ Screenshots
 
-| Landing | AMOY Dashboard 1 POL |
+| Demo Dashboard | AI Assistant |
 |---|---|
-| ![VaultX Landing](frontend/public/screenshots/1-landing.png) | ![VaultX AMOY Dashboard 1 POL](frontend/public/screenshots/2-dashboard-amoy.png) |
-| *Landing* | *AMOY Dashboard 1 POL* |
+| ![VaultX Demo Dashboard](screenshots/dashboard.png) | ![VaultX AI Assistant](screenshots/ai-assistant.png) |
+| *Demo Dashboard with 0.8756 POL and public portfolio card* | *AI Assistant with plain-text reply and source badge* |
 
-| SEPOLIA Dashboard | Send 0.1 POL form |
+| Plan → Approve | AI History + Risk Score |
 |---|---|
-| ![VaultX SEPOLIA Dashboard](frontend/public/screenshots/3-dashboard-sepolia.png) | ![VaultX Send 0.1 POL form](frontend/public/screenshots/4-send-pol.png) |
-| *SEPOLIA Dashboard* | *Send 0.1 POL form* |
-
-| Polygonscan Success page |
-|---|
-| ![VaultX Polygonscan Success page](frontend/public/screenshots/5-polygonscan-proof.png) |
-| *Polygonscan Success page* |
+| ![VaultX Plan Approve](screenshots/plan-approve.png) | ![VaultX AI History and Risk](screenshots/history-risk.png) |
+| *Validated sample plan with disabled demo execution* | *Persisted plan history and Risk Score 40/100 caution* |
 
 ## 🏗️ Architecture
 
@@ -191,7 +192,11 @@ If provider credentials were ever committed or shared, revoke/rotate them in the
 
 [![MIT License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](#)
 
-**Made with ❤️ by Abbas Hussain**
+**Built by Abbas Hussain**
+
+## 📌 Status and Final Commit
+
+VaultX Demo Mode and README are finalized for portfolio review. The final change is committed as **`Finalize VaultX README with screenshots and fix Demo Mode`**. Wallet creation, import, keystore, RPC proxy, chain routing, and AI safety logic remain protected; only the demo entry flow and documentation/screenshots were changed.
 
 ⭐ *Star this repo if you find it helpful!*
 
