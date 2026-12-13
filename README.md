@@ -48,12 +48,12 @@ Try the deployed application at **[vaultx-mu.vercel.app](https://vaultx-mu.verce
 
 | Demo Dashboard | AI Assistant |
 |---|---|
-| ![VaultX Demo Dashboard](screenshots/dashboard.png) | ![VaultX AI Assistant](screenshots/ai-assistant.png) |
+| ![VaultX Demo Dashboard](frontend/public/screenshots/dashboard.png) | ![VaultX AI Assistant](frontend/public/screenshots/ai-assistant.png) |
 | *Demo Dashboard with 0.8756 POL and public portfolio card* | *AI Assistant with plain-text reply and source badge* |
 
 | Plan → Approve | AI History + Risk Score |
 |---|---|
-| ![VaultX Plan Approve](screenshots/plan-approve.png) | ![VaultX AI History and Risk](screenshots/history-risk.png) |
+| ![VaultX Plan Approve](frontend/public/screenshots/plan-approve.png) | ![VaultX AI History and Risk](frontend/public/screenshots/history-risk.png) |
 | *Validated sample plan with disabled demo execution* | *Persisted plan history and Risk Score 40/100 caution* |
 
 ## 🏗️ Architecture
